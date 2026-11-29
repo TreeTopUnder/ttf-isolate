@@ -22,7 +22,7 @@ def helpMessage() {
           --bakta_db          Bakta light DB tar.gz (default)
           --bakta_db_full     Bakta full DB tar.gz (unset by default; bring your own if --bakta_db_type full)
           --bakta_db_type     light | full (default: light)
-          --kraken2_db        Kraken2 Standard-16 tar.gz
+          --kraken2_db_tar    Kraken2 Standard-16 tar.gz (not --kraken2_db; launcher injects that name)
           --skip_checkm2      Skip CheckM2 (default: true). CheckM2 is optional.
           --checkm2_db        CheckM2 DB tar.gz (required when --skip_checkm2 false; bring your own)
           --cgmlst_listeria   Listeria cgMLST1748 scheme tar.gz (unset by default; bring your own, Pasteur BIGSdb terms)
@@ -121,7 +121,11 @@ workflow {
         if (!(params.bakta_db_type in ['light', 'full'])) {
             error "Parameter --bakta_db_type must be one of: light, full"
         }
-        ['amrfinder_db', 'kraken2_db'].each { key ->
+        def legacyKraken2Db = params.find { it.key.toString() == 'kraken2_db' }?.value
+        if (legacyKraken2Db && !params.kraken2_db_tar) {
+            log.warn "Ignoring params.kraken2_db (TreeTopFlow launcher injects an old directory under that name). Set --kraken2_db_tar to a Kraken 2 Standard-16 tar.gz."
+        }
+        ['amrfinder_db', 'kraken2_db_tar'].each { key ->
             if (!params.get(key)) {
                 error "Missing required parameter --${key}"
             }
@@ -158,7 +162,7 @@ workflow {
 
         TTF_ISOLATE(
             ch_input,
-            Channel.of([[id: 'kraken2_db'], asRefFile(params.kraken2_db)]),
+            Channel.of([[id: 'kraken2_db'], asRefFile(params.kraken2_db_tar)]),
             ch_checkm2_archive,
             Channel.of([[id: 'bakta_db'], asRefFile(bakta_db_path)]),
             Channel.of([[id: 'amrfinder_db'], asRefFile(params.amrfinder_db)]),
