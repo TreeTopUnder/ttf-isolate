@@ -21,7 +21,9 @@ bin/build_dbs.py --outdir ./refdb --only kraken2,checkm2,bakta_light,amrfinderpl
 
 Each archive is written next to an `<file>.tar.gz.md5` sidecar (`md5sum` format: `<digest>  <filename>`).
 
-`-profile test` points every DB param at tiny fixture tar.gz files under `tests/fixtures/dbs/` so CI stays offline.
+`-profile test` points the default-run DB params at tiny fixture tar.gz files under `tests/fixtures/dbs/` so CI stays offline. A CheckM2 stub archive is included for `--skip_checkm2 false` tests; it is not staged on the default (skipped) path.
+
+The default isolate run needs Kraken 2, Bakta, and AMRFinderPlus. CheckM2 is optional and not part of that set.
 
 ## Kraken 2 Standard-16
 
@@ -35,17 +37,20 @@ Each archive is written next to an `<file>.tar.gz.md5` sidecar (`md5sum` format:
 | Refresh | Follow new Standard-16 builds on https://benlangmead.github.io/aws-indexes/k2 (typically a few times per year). Pin a dated archive; do not float `latest`. |
 | Notes | Capped ~16 GB index. Pipeline runs Kraken 2 with `--memory-mapping` so the index is not fully loaded into RAM. Routed to `--large_queue`. |
 
-## CheckM2
+## CheckM2 (optional)
+
+CheckM2 is **not** part of the default database set. `--skip_checkm2` defaults to `true`, and `--checkm2_db` defaults to unset so the archive is not staged. Enable with `--skip_checkm2 false --checkm2_db <tar.gz>`. CHECKM2 runs only when both are satisfied.
 
 | | |
 |---|---|
-| Param | `--checkm2_db` |
-| Default | `s3://codonyat/refdb/public/checkm2/1.1.0/checkm2-1.1.0.tar.gz` |
+| Param | `--checkm2_db` (with `--skip_checkm2 false`) |
+| Default | unset (skipped) |
+| Recommended | `s3://codonyat/refdb/public/checkm2/1.1.0/checkm2-1.1.0.tar.gz` |
 | Source | https://zenodo.org/records/14897628/files/checkm2_database.tar.gz?download=1 (DOI [10.5281/zenodo.14897628](https://doi.org/10.5281/zenodo.14897628)) |
 | Version | `1.1.0` (CheckM2 Diamond uniref100.KO database packaged with the 1.1.0 release) |
 | Licence | CC-BY-4.0 (Zenodo record) |
 | Refresh | When CheckM2 releases a new Diamond database on Zenodo. Current helper pins record `14897628`. |
-| Notes | The pipeline locates the `.dmnd` file inside the unpacked tree and sets `CHECKM2DB` (skips CheckM2's hardcoded checksum, which also allows the CI stub DB). All isolates in a run are collected into one CheckM2 task. Routed to `--large_queue`. |
+| Notes | The pipeline locates the `.dmnd` file inside the unpacked tree and sets `CHECKM2DB` (skips CheckM2's hardcoded checksum, which also allows the CI stub DB). All isolates in a run are collected into one CheckM2 task. Routed to `--large_queue`. When skipped, `isolate_summary.tsv` still has `checkm2_completeness` and `checkm2_contamination` as `NA`. |
 
 ## Bakta
 

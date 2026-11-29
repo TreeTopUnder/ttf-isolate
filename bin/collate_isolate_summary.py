@@ -193,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     for path in quast_files:
         quast_index[path.stem] = path
     mlst_index = {p.stem: p for p in mlst_files}
-    checkm2 = parse_checkm2(args.checkm2) if args.checkm2 else {}
+    checkm2 = parse_checkm2(args.checkm2) if args.checkm2 and args.checkm2.is_file() else {}
 
     samples = sorted(set(species_index) | set(quast_index) | set(mlst_index) | set(checkm2))
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -203,6 +203,8 @@ def main(argv: list[str] | None = None) -> int:
         for sample in samples:
             row = {col: "" for col in SUMMARY_COLUMNS}
             row["sample"] = sample
+            row["checkm2_completeness"] = "NA"
+            row["checkm2_contamination"] = "NA"
             species_path = species_index.get(sample)
             if species_path:
                 species_rows = read_tsv(species_path)
@@ -218,7 +220,9 @@ def main(argv: list[str] | None = None) -> int:
             if quast_path:
                 row.update({k: v for k, v in parse_quast(quast_path).items() if v})
             if sample in checkm2:
-                row.update(checkm2[sample])
+                for key, value in checkm2[sample].items():
+                    if value:
+                        row[key] = value
             mlst_path = mlst_index.get(sample)
             if mlst_path:
                 mlst = parse_mlst(mlst_path, sample)

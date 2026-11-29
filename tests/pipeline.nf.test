@@ -25,12 +25,45 @@ nextflow_pipeline {
             assert header.contains("contamination_flag")
             assert header.contains("n_contigs")
             assert header.contains("checkm2_completeness")
+            assert header.contains("checkm2_contamination")
             assert header.contains("mlst_scheme")
             assert header.contains("alleles")
             def body = path("$outputDir/results/isolate_summary.tsv").text
             assert body.contains("ERR022075")
             assert body.contains("SRR1966441")
+            assert !path("$outputDir/checkm2/all_isolates_checkm2_report.tsv").exists()
+            path("$outputDir/results/isolate_summary.tsv").readLines().drop(1).each { line ->
+                def cols = line.split("\t", -1)
+                assert cols.size() >= 11
+                assert cols[8] == "NA"
+                assert cols[9] == "NA"
+            }
             assert path("$outputDir/results/amr.tsv").readLines()[0].contains("sample")
+        }
+    }
+
+    test("stub-run with CheckM2 enabled uses the stub DB") {
+        options "-stub-run --skip_checkm2 false"
+
+        when {
+            params {
+                outdir = "$outputDir"
+                skip_checkm2 = false
+                checkm2_db = "${projectDir}/tests/fixtures/dbs/checkm2.tar.gz"
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert path("$outputDir/results/isolate_summary.tsv").exists()
+            assert path("$outputDir/results/amr.tsv").exists()
+            assert path("$outputDir/checkm2/all_isolates_checkm2_report.tsv").exists()
+            def header = path("$outputDir/results/isolate_summary.tsv").readLines()[0]
+            assert header.contains("checkm2_completeness")
+            assert header.contains("checkm2_contamination")
+            def body = path("$outputDir/results/isolate_summary.tsv").text
+            assert body.contains("ERR022075")
+            assert body.contains("SRR1966441")
         }
     }
 

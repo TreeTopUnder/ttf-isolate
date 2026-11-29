@@ -4,7 +4,7 @@ Bacterial isolate whole-genome sequencing (Illumina paired-end) — a lean Nextf
 
 **Research use only. Not for clinical or diagnostic use.**
 
-Version `0.1.0` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, CheckM2, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, and MultiQC.
+Version `0.1.1` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, and MultiQC. CheckM2 is optional and off by default (`--skip_checkm2 true`).
 
 ## Inputs
 
@@ -31,7 +31,8 @@ SRR1966441,/path/to/SRR1966441_1.fastq.gz,/path/to/SRR1966441_2.fastq.gz,
 | `--bakta_db` | `s3://codonyat/refdb/public/bakta/6.0/bakta-light-6.0.tar.gz` | Bakta light DB tar.gz |
 | `--bakta_db_full` | `s3://codonyat/refdb/public/bakta/6.0/bakta-full-6.0.tar.gz` | Bakta full DB tar.gz |
 | `--bakta_db_type` | `light` | `light` or `full` |
-| `--checkm2_db` | `s3://codonyat/refdb/public/checkm2/1.1.0/checkm2-1.1.0.tar.gz` | CheckM2 DB tar.gz |
+| `--skip_checkm2` | `true` | Skip CheckM2 (default). CheckM2 is optional and not part of the default run. |
+| `--checkm2_db` | unset | CheckM2 DB tar.gz. Required when `--skip_checkm2 false`. Recommended: `s3://codonyat/refdb/public/checkm2/1.1.0/checkm2-1.1.0.tar.gz` |
 | `--kraken2_db` | `s3://codonyat/refdb/public/kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz` | Kraken 2 Standard-16 tar.gz |
 | `--species_map` | `assets/species_map.tsv` | species → AMRFinder organism, mlst scheme |
 | `--min_read_len` | `50` | fastp `--length_required` |
@@ -55,7 +56,7 @@ outdir/
   fastp/*.fastp.html
   shovill/<sample>/contigs.fa
   quast/<sample>.tsv
-  checkm2/all_isolates_checkm2_report.tsv
+  checkm2/all_isolates_checkm2_report.tsv   # only when --skip_checkm2 false
   kraken2/<sample>.kraken2.report.txt
   kraken2/<sample>.species.tsv
   bakta/<sample>/
@@ -70,6 +71,8 @@ outdir/
 `results/isolate_summary.tsv` is one tidy row per isolate:
 
 `sample`, `species`, `species_fraction`, `contamination_flag`, `n_contigs`, `total_length`, `n50`, `gc`, `checkm2_completeness`, `checkm2_contamination`, `mlst_scheme`, `st`, `alleles`
+
+`checkm2_completeness` and `checkm2_contamination` are `NA` when CheckM2 is skipped (the default).
 
 `results/amr.tsv` is the hAMRonization combined TSV with a leading `sample` column.
 
@@ -86,9 +89,14 @@ s3://codonyat/refdb/public/<db>/<version>/<file>.tar.gz
 | DB | Version | Default object |
 |---|---|---|
 | Kraken 2 Standard-16 | `k2_standard_16_GB_20261022` | `kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz` |
-| CheckM2 | `1.1.0` | `checkm2/1.1.0/checkm2-1.1.0.tar.gz` |
 | Bakta light / full | `6.0` | `bakta/6.0/bakta-light-6.0.tar.gz` / `bakta-full-6.0.tar.gz` |
 | AMRFinderPlus | `2026-10-29.1` | `amrfinderplus/2026-10-29.1/amrfinderplus-2026-10-29.1.tar.gz` |
+
+Optional (not part of the default DB set; used only with `--skip_checkm2 false`):
+
+| DB | Version | Object |
+|---|---|---|
+| CheckM2 | `1.1.0` | `checkm2/1.1.0/checkm2-1.1.0.tar.gz` |
 
 Pack locally (does **not** write to S3):
 
@@ -117,14 +125,15 @@ nextflow run . \
   --outdir s3://bucket/results
 ```
 
-`BAKTA`, `CHECKM2`, and `KRAKEN2` are routed to `--large_queue` (default `codonyat-queue-large`) via `withName` in the awsbatch profile. Everything else uses the default queue from the worker `-c` file.
+`BAKTA`, `CHECKM2` (when enabled), and `KRAKEN2` are routed to `--large_queue` (default `codonyat-queue-large`) via `withName` in the awsbatch profile. Everything else uses the default queue from the worker `-c` file.
 
 Optional CLI overrides (`--aws_queue`, `--aws_region`, `--aws_cli_path`) apply only when set.
 
-Stub-run (DAG compile, no containers, tiny fixture DBs):
+Stub-run (DAG compile, no containers, tiny fixture DBs). Default skips CheckM2:
 
 ```bash
 nextflow run . -profile test -stub-run --outdir results_stub
+nextflow run . -profile test -stub-run --skip_checkm2 false --outdir results_stub_checkm2
 ```
 
 Helper-script tests and nf-test:
@@ -141,7 +150,7 @@ Standard `nf-core/modules` (see `modules.json`):
 - `nf-core/fastp`
 - `nf-core/shovill`
 - `nf-core/quast`
-- `nf-core/checkm2/predict` (aliased `CHECKM2`; all isolates collected into one task)
+- `nf-core/checkm2/predict` (aliased `CHECKM2`; optional, skipped by default; all isolates collected into one task when enabled)
 - `nf-core/kraken2/kraken2` (aliased `KRAKEN2`; `--memory-mapping`)
 - `nf-core/bakta/bakta` (aliased `BAKTA`)
 - `nf-core/mlst`
@@ -153,7 +162,7 @@ Standard `nf-core/modules` (see `modules.json`):
 
 Local helpers: `STAGE_ASSEMBLY`, `PARSE_KRAKEN2`, `COLLATE_ISOLATE_SUMMARY`, `AMR_ADD_SAMPLE`, `DUMP_VERSIONS`, `BUILD_DBS`.
 
-Kraken 2 and Bakta stay per-sample because the nf-core CLIs take one isolate. CheckM2 natively accepts multiple FASTA files; those are collected so the Diamond DB is staged once per run.
+Kraken 2 and Bakta stay per-sample because the nf-core CLIs take one isolate. When CheckM2 is enabled it natively accepts multiple FASTA files; those are collected so the Diamond DB is staged once per run.
 
 ## License
 
