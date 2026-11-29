@@ -2,6 +2,13 @@
 
 All notable changes to `ttf-isolate` are documented in this file.
 
+## [0.2.2] - 2026-11-29
+
+### Fixed
+
+- AWS Batch no longer fails at `TTF_ISOLATE:STAGE_ASSEMBLY` with "Invalid AWS Batch job definition -- provide a Docker image name or a Batch job definition name". Local helpers `STAGE_ASSEMBLY`, `PARSE_KRAKEN2`, `COLLATE_TYPING`, `COLLATE_ISOLATE_SUMMARY`, `AMR_ADD_SAMPLE`, `DUMP_VERSIONS`, and `BUILD_DBS` now declare pinned Seqera community containers (coreutils for the shell copy step; Python 3.12.2 for the stdlib helper scripts and `build_dbs.py`).
+- Unit tests fail if any process under `modules/` lacks a `container` directive.
+
 ## [0.2.1] - 2026-11-29
 
 ### Changed

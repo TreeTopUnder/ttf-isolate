@@ -1022,7 +1022,7 @@ class SchemaTests(unittest.TestCase):
         self.assertRegex(config, r"cgmlst_salmonella\s*=\s*null")
         self.assertIn("skip_lissero", config)
         self.assertIn("skip_cgmlst", config)
-        self.assertIn("version         = '0.2.1'", config)
+        self.assertIn("version         = '0.2.2'", config)
         self.assertRegex(config, r"kraken2_db_tar\s*=")
         self.assertNotRegex(config, r"^\s*kraken2_db\s*=", re.M)
         self.assertIn("large_queue", config)
@@ -1141,6 +1141,35 @@ class SpeciesMapTests(unittest.TestCase):
         self.assertEqual(rows["Campylobacter jejuni"]["serotyper"], "")
         self.assertEqual(rows["Staphylococcus aureus"]["serotyper"], "")
         self.assertIn("Enterobacter cloacae complex", rows)
+
+
+class ModuleContainerGuardTests(unittest.TestCase):
+    """AWS Batch requires a container (or job definition) on every process."""
+
+    PROCESS_RE = re.compile(r"^process\s+([A-Za-z0-9_]+)\s*\{", re.M)
+    HEADER_SPLIT_RE = re.compile(r"^\s*(input:|output:|when:|script:|stub:)\s*$", re.M)
+    CONTAINER_RE = re.compile(r"^\s*container\s+", re.M)
+
+    def test_every_module_process_declares_a_container(self) -> None:
+        missing: list[str] = []
+        modules_root = ROOT / "modules"
+        mains = sorted(modules_root.rglob("main.nf"))
+        self.assertTrue(mains, "expected process modules under modules/")
+        for path in mains:
+            text = path.read_text()
+            matches = list(self.PROCESS_RE.finditer(text))
+            self.assertTrue(matches, f"No process definition in {path.relative_to(ROOT)}")
+            for i, match in enumerate(matches):
+                end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+                body = text[match.start() : end]
+                header = self.HEADER_SPLIT_RE.split(body, maxsplit=1)[0]
+                if not self.CONTAINER_RE.search(header):
+                    missing.append(f"{path.relative_to(ROOT)} process {match.group(1)}")
+        self.assertEqual(
+            missing,
+            [],
+            "Processes missing a container directive (required on AWS Batch):\n" + "\n".join(missing),
+        )
 
 
 if __name__ == "__main__":
