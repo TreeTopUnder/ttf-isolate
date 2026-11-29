@@ -4,7 +4,7 @@ Bacterial isolate whole-genome sequencing (Illumina paired-end) — a lean Nextf
 
 **Research use only. Not for clinical or diagnostic use.**
 
-Version `0.2.0` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, species-specific serotyping / cgMLST, and MultiQC. CheckM2 is optional and off by default (`--skip_checkm2 true`). chewBBACA cgMLST schemes are not published yet and default to unset; bring your own tar.gz to enable AlleleCall.
+Version `0.2.0` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, species-specific serotyping / cgMLST, and MultiQC. CheckM2 is optional and off by default (`--skip_checkm2 true`). chewBBACA cgMLST schemes are bring-your-own (Pasteur BIGSdb / EnteroBase terms; params default to unset).
 
 ## Inputs
 
@@ -34,8 +34,8 @@ SRR1966441,/path/to/SRR1966441_1.fastq.gz,/path/to/SRR1966441_2.fastq.gz,
 | `--skip_checkm2` | `true` | Skip CheckM2 (default). CheckM2 is optional and not part of the default run. |
 | `--checkm2_db` | unset | CheckM2 DB tar.gz. Required when `--skip_checkm2 false`. Not provided by TreeTopFlow; bring your own if you enable it. |
 | `--kraken2_db` | `s3://codonyat/refdb/public/kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz` | Kraken 2 Standard-16 tar.gz |
-| `--cgmlst_listeria` | unset | Listeria Pasteur/Moura cgMLST1748 scheme tar.gz. Not published yet; bring your own. |
-| `--cgmlst_salmonella` | unset | Salmonella Enterobase-style cgMLST scheme tar.gz. Not published yet; bring your own. |
+| `--cgmlst_listeria` | unset | Listeria Pasteur/Moura cgMLST1748 scheme tar.gz. Bring your own (Pasteur BIGSdb terms). |
+| `--cgmlst_salmonella` | unset | Salmonella Enterobase-style cgMLST scheme tar.gz. Bring your own (EnteroBase terms). |
 | `--species_map` | `assets/species_map.tsv` | species → AMRFinder organism, mlst scheme, serotyper, cgMLST scheme |
 | `--skip_lissero` / `--skip_sistr` / `--skip_seqsero2` / `--skip_ectyper` / `--skip_kleborate` / `--skip_cgmlst` | `false` | Skip the named typing module |
 | `--min_read_len` | `50` | fastp `--length_required` |
@@ -45,7 +45,7 @@ SRR1966441,/path/to/SRR1966441_1.fastq.gz,/path/to/SRR1966441_2.fastq.gz,
 | `--large_queue` | `codonyat-queue-large` | AWS Batch queue for BAKTA, CHECKM2, KRAKEN2, UNTAR_KRAKEN2, chewBBACA |
 | `--build_dbs` | `false` | Package databases locally instead of running isolates |
 | `--build_dbs_outdir` | | Local directory for packaged tar.gz + md5 (not `s3://`) |
-| `--build_dbs_only` | | Optional subset: `kraken2,checkm2,bakta_light,bakta_full,amrfinderplus,chewbbaca_cgMLST1748,chewbbaca_enterobase_senterica` |
+| `--build_dbs_only` | | Optional subset passed to `bin/build_dbs.py --only` (alias `--build_dbs_only`): `kraken2,checkm2,bakta_light,bakta_full,amrfinderplus,chewbbaca_cgMLST1748,chewbbaca_enterobase_senterica` |
 
 Database params must be **tar.gz archives**. The pipeline unpacks them. See [docs/databases.md](docs/databases.md) for source URLs, versions, licences, and refresh cadence.
 
@@ -105,15 +105,16 @@ s3://codonyat/refdb/public/<db>/<version>/<file>.tar.gz
 | Kraken 2 Standard-16 | `k2_standard_16_GB_20261022` | `kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz` |
 | Bakta light / full | `6.0` | `bakta/6.0/bakta-light-6.0.tar.gz` / `bakta-full-6.0.tar.gz` |
 | AMRFinderPlus | `2026-10-29.1` | `amrfinderplus/2026-10-29.1/amrfinderplus-2026-10-29.1.tar.gz` |
-| Listeria cgMLST1748 | `moura2016` | `chewbbaca/cgMLST1748/moura2016/cgMLST1748-moura2016.tar.gz` |
-| Salmonella cgMLST | `cgmlst_v2` | `chewbbaca/enterobase_senterica/cgmlst_v2/enterobase_senterica-cgmlst_v2.tar.gz` |
+| Listeria cgMLST1748 | `moura2016` | bring your own (`chewbbaca/cgMLST1748/moura2016/` local pack layout) |
+| Salmonella cgMLST | `cgmlst_v2` | bring your own (`chewbbaca/enterobase_senterica/cgmlst_v2/` local pack layout) |
 
 CheckM2 is optional and off by default. TreeTopFlow does **not** provide a CheckM2 database; bring your own tar.gz if you enable it with `--skip_checkm2 false --checkm2_db <path>`.
 
-Pack locally (does **not** write to S3):
+Pack locally (does **not** write to S3). `bin/build_dbs.py` uses `--only`; `--build_dbs_only` is an alias (and the Nextflow param):
 
 ```bash
 bin/build_dbs.py --outdir ./refdb --dry-run
+bin/build_dbs.py --outdir ./refdb --only bakta_light
 nextflow run . --build_dbs --build_dbs_outdir ./refdb --build_dbs_only bakta_light
 ```
 

@@ -98,10 +98,10 @@ workflow TTF_ISOLATE {
     def runSalmonellaCgmlst = !skipCgmlst && haveSalmonellaScheme
 
     if (!skipCgmlst && !haveListeriaScheme) {
-        log.warn "cgMLST Listeria scheme (--cgmlst_listeria) is unset; chewBBACA for Listeria is skipped. Schemes are not published yet — bring your own tar.gz. Typing TSV cgMLST columns will be NA."
+        log.warn "cgMLST Listeria scheme (--cgmlst_listeria) is unset; chewBBACA for Listeria is skipped. Bring your own tar.gz (Pasteur BIGSdb terms). Typing TSV cgMLST columns will be NA."
     }
     if (!skipCgmlst && !haveSalmonellaScheme) {
-        log.warn "cgMLST Salmonella scheme (--cgmlst_salmonella) is unset; chewBBACA for Salmonella is skipped. Schemes are not published yet — bring your own tar.gz. Typing TSV cgMLST columns will be NA."
+        log.warn "cgMLST Salmonella scheme (--cgmlst_salmonella) is unset; chewBBACA for Salmonella is skipped. Bring your own tar.gz (EnteroBase terms). Typing TSV cgMLST columns will be NA."
     }
 
     ch_multiqc_files = Channel.empty()
