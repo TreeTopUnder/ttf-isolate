@@ -9,7 +9,7 @@ All notable changes to `ttf-isolate` are documented in this file.
 - Phase 2 species-specific typing. Species comes from the samplesheet `species` column when given, otherwise from the Kraken 2 gate.
 - `assets/species_map.tsv` now maps species → AMRFinder organism, mlst scheme, serotyper, and cgMLST scheme.
 - Serotyping (matching species only): LisSero (Listeria), SISTR + SeqSero2 (Salmonella), ECTyper (E. coli), Kleborate K/O loci and virulence (Klebsiella pneumoniae). nf-core modules.
-- chewBBACA AlleleCall cgMLST for Listeria cgMLST1748 (Pasteur/Moura) and Salmonella Enterobase-style cgMLST v2. Scheme params `--cgmlst_listeria` and `--cgmlst_salmonella` default to unset (schemes are not published yet; bring your own). Intended layout once published: `s3://codonyat/refdb/public/chewbbaca/<scheme>/<version>/`.
+- chewBBACA AlleleCall cgMLST for Listeria cgMLST1748 (Pasteur/Moura) and Salmonella Enterobase-style cgMLST v2. Scheme params `--cgmlst_listeria` and `--cgmlst_salmonella` default to unset (bring your own; Pasteur BIGSdb / EnteroBase terms).
 - Stable typing outputs: `results/typing/serotype.tsv`, `results/typing/cgmlst_alleles.tsv`, `results/typing/cgmlst_summary.tsv` plus JSON Schemas.
 - Additive `serotype` and `cgmlst_completeness` columns on `isolate_summary.tsv`.
 - Skip flags: `--skip_lissero`, `--skip_sistr`, `--skip_seqsero2`, `--skip_ectyper`, `--skip_kleborate`, `--skip_cgmlst`.
@@ -26,11 +26,14 @@ All notable changes to `ttf-isolate` are documented in this file.
 - `UNTAR_KRAKEN2` routes to `--large_queue` with 16 GB RAM and 80 GB disk for the ~12 GB Standard-16 archive.
 - `--bakta_db_full` defaults to unset (the published `bakta-full-6.0.tar.gz` path does not exist). Bring your own if `--bakta_db_type full`.
 - `--build_dbs` and `--build_dbs_only` are `hidden` in `nextflow_schema.json` so they do not appear on the app parameter form.
+- `bin/build_dbs.py` accepts `--only` (alias `--build_dbs_only`). Chewie-NS species/schema lookup parses JSON-LD `{type,value}` fields. Schema zips are fetched with `?request_type=download` (a bare `/zip` is a JSON list). Listeria matches Chewie-NS species 18 + schema name `cgMLST` and is packed as `cgMLST1748/moura2016` from the zip (not `DownloadSchema`, which crashes in chewBBACA 3.3.10). Salmonella is built from the public EnteroBase cgMLST v2 allele listing + `PrepExternalSchema` (Chewie-NS has only wgMLST). Each scheme archive includes the Prodigal `.trn`. PrepExternalSchema dropped loci are logged (`STMMW_11461` had 0 valid CDS).
+- Pasteur BIGSdb (Listeria cgMLST1748) and EnteroBase (Salmonella cgMLST v2) schemes are academic-use; commercial use requires a licence from the provider. Both are bring-your-own.
+- `assets/schema_assembly_input.json` is present next to `assets/schema_input.json` so the TreeTopFlow importer finds every `assets/schema_*.json` path.
 
 ### Notes
 
 - Typing covers Listeria monocytogenes, Salmonella enterica, Escherichia coli, and Klebsiella pneumoniae. Enterobacter, Campylobacter, and S. aureus remain MLST/AMRFinderPlus-only.
-- Species with no serotyper or cgMLST scheme pass through as `NA`. Unset `--cgmlst_listeria` / `--cgmlst_salmonella` also write `NA` (schemes are not published yet; bring your own).
+- Species with no serotyper or cgMLST scheme pass through as `NA`. Unset `--cgmlst_listeria` / `--cgmlst_salmonella` also write `NA`.
 - Typing does not depend on CheckM2. CheckM2 stays optional and off by default (`--skip_checkm2 true` from v0.1.1). The CheckM2 database is not provided by TreeTopFlow; bring your own if you enable it.
 
 ## [0.1.1] - 2026-11-29

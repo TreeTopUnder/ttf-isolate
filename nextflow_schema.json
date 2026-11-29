@@ -82,14 +82,14 @@
                     "type": "string",
                     "format": "path",
                     "default": null,
-                    "description": "Optional Listeria monocytogenes Pasteur/Moura cgMLST1748 chewBBACA scheme tar.gz. Unset by default; schemes are not published yet. Bring your own if you enable Listeria cgMLST. Leave unset so nothing is staged.",
+                    "description": "Optional Listeria monocytogenes Pasteur/Moura cgMLST1748 chewBBACA scheme tar.gz. Unset by default so nothing is staged. Bring your own (Pasteur BIGSdb terms: academic use; commercial use requires a licence from the provider).",
                     "fa_icon": "fas fa-database"
                 },
                 "cgmlst_salmonella": {
                     "type": "string",
                     "format": "path",
                     "default": null,
-                    "description": "Optional Salmonella enterica Enterobase-style cgMLST (3002 loci) chewBBACA scheme tar.gz. Unset by default; schemes are not published yet. Bring your own if you enable Salmonella cgMLST. Leave unset so nothing is staged.",
+                    "description": "Optional Salmonella enterica Enterobase-style cgMLST chewBBACA scheme tar.gz. Unset by default so nothing is staged. Bring your own (EnteroBase terms: academic use; commercial use requires a licence from the provider).",
                     "fa_icon": "fas fa-database"
                 },
                 "species_map": {
@@ -204,7 +204,7 @@
                 "build_dbs_only": {
                     "type": "string",
                     "hidden": true,
-                    "description": "Optional comma-separated subset: kraken2,checkm2,bakta_light,bakta_full,amrfinderplus,chewbbaca_cgMLST1748,chewbbaca_enterobase_senterica.",
+                    "description": "Optional comma-separated subset passed to bin/build_dbs.py --only (alias --build_dbs_only): kraken2,checkm2,bakta_light,bakta_full,amrfinderplus,chewbbaca_cgMLST1748,chewbbaca_enterobase_senterica.",
                     "fa_icon": "fas fa-filter"
                 }
             }

@@ -25,8 +25,8 @@ def helpMessage() {
           --kraken2_db        Kraken2 Standard-16 tar.gz
           --skip_checkm2      Skip CheckM2 (default: true). CheckM2 is optional.
           --checkm2_db        CheckM2 DB tar.gz (required when --skip_checkm2 false; bring your own)
-          --cgmlst_listeria   Listeria cgMLST1748 scheme tar.gz (unset by default; bring your own until published)
-          --cgmlst_salmonella Salmonella Enterobase-style cgMLST scheme tar.gz (unset by default; bring your own until published)
+          --cgmlst_listeria   Listeria cgMLST1748 scheme tar.gz (unset by default; bring your own, Pasteur BIGSdb terms)
+          --cgmlst_salmonella Salmonella Enterobase-style cgMLST scheme tar.gz (unset by default; bring your own, EnteroBase terms)
 
         Species / contamination:
           --species_map       TSV mapping species -> amrfinder organism, mlst scheme, serotyper, cgMLST scheme
@@ -39,7 +39,7 @@ def helpMessage() {
         Optional:
           --build_dbs         Run the DB packaging helper instead of the isolate workflow
           --build_dbs_outdir  Local directory for packaged tar.gz + md5 sidecars
-          --build_dbs_only    Comma-separated subset of kraken2,checkm2,bakta_light,bakta_full,amrfinderplus,chewbbaca_cgMLST1748,chewbbaca_enterobase_senterica
+          --build_dbs_only    Comma-separated subset passed to bin/build_dbs.py --only (alias --build_dbs_only)
         """.stripIndent()
     )
 }

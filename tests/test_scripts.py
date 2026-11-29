@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import csv
+import gzip
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -468,6 +472,30 @@ class BuildDbsTests(unittest.TestCase):
         self.assertIn("cgMLST1748-moura2016.tar.gz", proc.stdout)
         self.assertIn("enterobase_senterica-cgmlst_v2.tar.gz", proc.stdout)
         self.assertIn("chewbbaca/cgMLST1748/moura2016", proc.stdout)
+        alias = subprocess.run(
+            [
+                sys.executable,
+                str(BIN / "build_dbs.py"),
+                "--outdir",
+                "/tmp/ttf-isolate-refdb",
+                "--dry-run",
+                "--build_dbs_only",
+                "chewbbaca_cgMLST1748",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self.assertIn("cgMLST1748-moura2016.tar.gz", alias.stdout)
+        self.assertNotIn("enterobase_senterica-cgmlst_v2.tar.gz", alias.stdout)
+        help_proc = subprocess.run(
+            [sys.executable, str(BIN / "build_dbs.py"), "--help"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self.assertIn("--only", help_proc.stdout)
+        self.assertIn("--build_dbs_only", help_proc.stdout)
         with self.assertRaises(subprocess.CalledProcessError):
             subprocess.run(
                 [sys.executable, str(BIN / "build_dbs.py"), "--outdir", "s3://codonyat/refdb", "--dry-run"],
@@ -592,6 +620,308 @@ class AmrfinderPackTests(unittest.TestCase):
         index_db.assert_called_once()
 
 
+LISTERIA_SPECIES_JSONLD = [
+    {
+        "species": {"type": "uri", "value": "http://chewbbaca.online/NS/api/species/14"},
+        "name": {
+            "type": "typed-literal",
+            "datatype": "http://www.w3.org/2001/XMLSchema#string",
+            "value": "Salmonella enterica",
+        },
+    },
+    {
+        "species": {"type": "uri", "value": "http://chewbbaca.online/NS/api/species/18"},
+        "name": {
+            "type": "typed-literal",
+            "datatype": "http://www.w3.org/2001/XMLSchema#string",
+            "value": "Listeria monocytogenes",
+        },
+    },
+]
+
+LISTERIA_SCHEMAS_JSONLD = [
+    {
+        "schemas": {"type": "uri", "value": "http://chewbbaca.online/NS/api/species/18/schemas/1"},
+        "name": {
+            "type": "typed-literal",
+            "datatype": "http://www.w3.org/2001/XMLSchema#string",
+            "value": "cgMLST",
+        },
+    }
+]
+
+SALMONELLA_SCHEMAS_JSONLD = [
+    {
+        "schemas": {"type": "uri", "value": "http://chewbbaca.online/NS/api/species/14/schemas/1"},
+        "name": {
+            "type": "typed-literal",
+            "datatype": "http://www.w3.org/2001/XMLSchema#string",
+            "value": "wgMLST",
+        },
+    }
+]
+
+
+def _write_zip(path: Path, files: dict[str, bytes]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as zf:
+        for name, payload in files.items():
+            zf.writestr(name, payload)
+
+
+def _gzip_bytes(payload: bytes) -> bytes:
+    buf = io.BytesIO()
+    with gzip.GzipFile(fileobj=buf, mode="wb") as handle:
+        handle.write(payload)
+    return buf.getvalue()
+
+
+class ChewbbacaPackTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        sys.path.insert(0, str(BIN))
+        import build_dbs as build_dbs_mod
+
+        cls.build_dbs = build_dbs_mod
+
+    def setUp(self) -> None:
+        self.tmpdir = Path(tempfile.mkdtemp(prefix="ttf-chewie-"))
+        self.addCleanup(shutil.rmtree, self.tmpdir, True)
+        self.listeria = dict(self.build_dbs.DBS["chewbbaca_cgMLST1748"])
+        self.salmonella = dict(self.build_dbs.DBS["chewbbaca_enterobase_senterica"])
+
+    def test_jsonld_value_unwraps_type_value_objects(self) -> None:
+        item = LISTERIA_SPECIES_JSONLD[1]
+        self.assertEqual(self.build_dbs.jsonld_value(item, "name"), "Listeria monocytogenes")
+        self.assertEqual(
+            self.build_dbs.jsonld_value(item, "species"),
+            "http://chewbbaca.online/NS/api/species/18",
+        )
+        self.assertEqual(self.build_dbs.jsonld_id(self.build_dbs.jsonld_value(item, "species")), "18")
+        self.assertEqual(self.build_dbs.jsonld_value({"name": "plain"}, "name"), "plain")
+
+    def test_find_chewiens_species_parses_jsonld_listeria_id_18(self) -> None:
+        species_id = self.build_dbs.find_chewiens_species(LISTERIA_SPECIES_JSONLD, self.listeria)
+        self.assertEqual(species_id, "18")
+        self.assertIsNone(
+            self.build_dbs.find_chewiens_species(
+                LISTERIA_SPECIES_JSONLD, {"species_name": "Listeria monocytogenes", "species_id": "99"}
+            )
+        )
+
+    def test_find_chewiens_schema_matches_cgmlst_not_first_item(self) -> None:
+        schema_id = self.build_dbs.find_chewiens_schema(LISTERIA_SCHEMAS_JSONLD, self.listeria)
+        self.assertEqual(schema_id, "1")
+        self.assertIsNone(
+            self.build_dbs.find_chewiens_schema(
+                LISTERIA_SCHEMAS_JSONLD, {"schema_name": "cgMLST1748"}
+            )
+        )
+        self.assertIsNone(
+            self.build_dbs.find_chewiens_schema(SALMONELLA_SCHEMAS_JSONLD, self.salmonella)
+        )
+        self.assertIsNone(
+            self.build_dbs.find_chewiens_schema(
+                SALMONELLA_SCHEMAS_JSONLD, {"schema_name": "Salmonella.cgMLSTv2"}
+            )
+        )
+
+    def test_try_chewiens_zip_downloads_request_type_download(self) -> None:
+        dest = self.tmpdir / "schema"
+        zip_url = "https://chewbbaca.online/api/NS/api/species/18/schemas/1/zip?request_type=download"
+        downloaded: list[str] = []
+
+        def fake_json_get(url: str):
+            if url.endswith("/species/list"):
+                return LISTERIA_SPECIES_JSONLD
+            if url.endswith("/species/18/schemas"):
+                return LISTERIA_SCHEMAS_JSONLD
+            raise AssertionError(url)
+
+        def fake_download(url: str, dest_path: Path) -> None:
+            downloaded.append(url)
+            Path(dest_path).parent.mkdir(parents=True, exist_ok=True)
+            if "request_type=download" in url:
+                _write_zip(
+                    Path(dest_path),
+                    {
+                        "lmo0001.fasta": b">lmo0001_1\nATGAAATAA\n",
+                        "short/lmo0001.fasta": b">lmo0001_1\nATGAAA\n",
+                        ".schema_config": b"{}\n",
+                        ".genes_list": b"lmo0001\n",
+                    },
+                )
+            else:
+                Path(dest_path).write_text('{"zip": ["18_1_2025-10-28T16:29:58.474580.zip"]}\n')
+
+        with (
+            patch.object(self.build_dbs, "json_get", side_effect=fake_json_get),
+            patch.object(self.build_dbs, "download", side_effect=fake_download),
+        ):
+            self.assertTrue(self.build_dbs.try_chewiens_zip(self.listeria, dest))
+        self.assertEqual(downloaded, [zip_url])
+        self.assertTrue((dest / "lmo0001.fasta").is_file())
+        self.assertTrue((dest / ".schema_config").is_file())
+
+    def test_try_chewiens_zip_rejects_bare_zip_json_list(self) -> None:
+        dest = self.tmpdir / "schema"
+
+        def fake_json_get(url: str):
+            if url.endswith("/species/list"):
+                return LISTERIA_SPECIES_JSONLD
+            if url.endswith("/species/18/schemas"):
+                return LISTERIA_SCHEMAS_JSONLD
+            raise AssertionError(url)
+
+        def fake_download(url: str, dest_path: Path) -> None:
+            Path(dest_path).parent.mkdir(parents=True, exist_ok=True)
+            Path(dest_path).write_text('{"zip": ["18_1_2025-10-28T16:29:58.474580.zip"]}\n')
+
+        with (
+            patch.object(self.build_dbs, "json_get", side_effect=fake_json_get),
+            patch.object(self.build_dbs, "download", side_effect=fake_download),
+        ):
+            self.assertFalse(self.build_dbs.try_chewiens_zip(self.listeria, dest))
+
+    def test_pack_chewbbaca_listeria_layout_includes_trn(self) -> None:
+        dest = self.tmpdir / "chewbbaca" / "cgMLST1748" / "moura2016" / "cgMLST1748-moura2016.tar.gz"
+        work = self.tmpdir / "work"
+
+        def fake_json_get(url: str):
+            if url.endswith("/species/list"):
+                return LISTERIA_SPECIES_JSONLD
+            if url.endswith("/species/18/schemas"):
+                return LISTERIA_SCHEMAS_JSONLD
+            raise AssertionError(url)
+
+        def fake_download(url: str, dest_path: Path) -> None:
+            Path(dest_path).parent.mkdir(parents=True, exist_ok=True)
+            if "request_type=download" in url:
+                _write_zip(
+                    Path(dest_path),
+                    {
+                        "lmo0001.fasta": b">lmo0001_1\nATGAAATAA\n",
+                        "short/lmo0001.fasta": b">lmo0001_1\nATGAAA\n",
+                        ".schema_config": b"{}\n",
+                        ".genes_list": b"lmo0001\n",
+                    },
+                )
+            elif url.endswith(".trn"):
+                Path(dest_path).write_bytes(b"trn-bytes")
+            else:
+                raise AssertionError(url)
+
+        with (
+            patch.object(self.build_dbs, "json_get", side_effect=fake_json_get) as json_get,
+            patch.object(self.build_dbs, "download", side_effect=fake_download) as download,
+            patch.object(self.build_dbs, "chewie_bin", return_value="/usr/bin/chewie"),
+            patch.object(self.build_dbs, "run") as run,
+        ):
+            self.build_dbs.pack_chewbbaca(self.listeria, dest, work)
+            run.assert_not_called()
+        json_urls = [call.args[0] for call in json_get.call_args_list]
+        self.assertTrue(any(url.endswith("/species/list") for url in json_urls))
+        download_urls = [call.args[0] for call in download.call_args_list]
+        self.assertTrue(any("zip?request_type=download" in url for url in download_urls))
+        self.assertFalse(any(url.endswith("/zip") and "request_type=" not in url for url in download_urls))
+        self.assertTrue(any(url.endswith("Listeria_monocytogenes.trn") for url in download_urls))
+        self.assertTrue(dest.is_file())
+        with tarfile.open(dest) as tar:
+            names = tar.getnames()
+        self.assertTrue(all(name == "cgMLST1748" or name.startswith("cgMLST1748/") for name in names))
+        self.assertIn("cgMLST1748/lmo0001.fasta", names)
+        self.assertIn("cgMLST1748/short/lmo0001.fasta", names)
+        self.assertIn("cgMLST1748/Listeria_monocytogenes.trn", names)
+        self.assertIn("cgMLST1748/.schema_config", names)
+        self.assertIn("cgMLST1748/.genes_list", names)
+        self.assertFalse(self.listeria.get("schema_name") == "cgMLST1748")
+        self.assertEqual(self.build_dbs.DBS["chewbbaca_cgMLST1748"]["schema_name"], "cgMLST")
+        self.assertEqual(self.build_dbs.DBS["chewbbaca_cgMLST1748"]["species_id"], "18")
+
+    def test_enterobase_spec_does_not_use_chewiens(self) -> None:
+        self.assertFalse(self.build_dbs.DBS["chewbbaca_enterobase_senterica"].get("chewiens"))
+        self.assertTrue(self.build_dbs.DBS["chewbbaca_enterobase_senterica"].get("enterobase"))
+        dest = self.tmpdir / "schema"
+        with patch.object(self.build_dbs, "json_get") as json_get:
+            self.assertFalse(self.build_dbs.try_chewiens_zip(self.salmonella, dest))
+        json_get.assert_called()
+
+    def test_pack_chewbbaca_salmonella_enterobase_and_logs_dropped_loci(self) -> None:
+        dest = (
+            self.tmpdir
+            / "chewbbaca"
+            / "enterobase_senterica"
+            / "cgmlst_v2"
+            / "enterobase_senterica-cgmlst_v2.tar.gz"
+        )
+        work = self.tmpdir / "work"
+        html = """
+<a href="../">Parent Directory</a>
+<a href="*">*</a>
+<a href="STMMW_00001.fasta.gz">STMMW_00001.fasta.gz</a>
+<a href="STMMW_11461.fasta.gz">STMMW_11461.fasta.gz</a>
+"""
+        cm = MagicMock()
+        cm.read.return_value = html.encode()
+        cm.__enter__.return_value = cm
+        cm.__exit__.return_value = False
+
+        def fake_download(url: str, dest_path: Path) -> None:
+            Path(dest_path).parent.mkdir(parents=True, exist_ok=True)
+            if url.endswith(".trn"):
+                Path(dest_path).write_bytes(b"trn-bytes")
+            elif url.endswith("STMMW_00001.fasta.gz"):
+                Path(dest_path).write_bytes(_gzip_bytes(b">STMMW_00001_1\nATGAAATAA\n"))
+            elif url.endswith("STMMW_11461.fasta.gz"):
+                Path(dest_path).write_bytes(_gzip_bytes(b">STMMW_11461_1\nNNN\n"))
+            else:
+                raise AssertionError(url)
+
+        def fake_run(cmd, cwd=None):
+            self.assertEqual(cmd[1], "PrepExternalSchema")
+            adapted = Path(cmd[cmd.index("-o") + 1])
+            adapted.mkdir(parents=True, exist_ok=True)
+            (adapted / "STMMW_00001.fasta").write_text(">STMMW_00001_1\nATGAAATAA\n")
+            (adapted / "short").mkdir()
+            (adapted / "short" / "STMMW_00001.fasta").write_text(">STMMW_00001_1\nATGAAA\n")
+            (adapted / ".schema_config").write_text("{}\n")
+            (adapted / ".genes_list").write_text("STMMW_00001\n")
+            (adapted / "Salmonella_enterica.trn").write_bytes(b"trn-bytes")
+            (adapted.parent / "adapted_invalid_loci.txt").write_text("STMMW_11461\n")
+
+        stderr = io.StringIO()
+        with (
+            patch.object(self.build_dbs.urllib.request, "urlopen", return_value=cm),
+            patch.object(self.build_dbs, "download", side_effect=fake_download) as download,
+            patch.object(self.build_dbs, "json_get") as json_get,
+            patch.object(self.build_dbs, "chewie_bin", return_value="/usr/bin/chewie"),
+            patch.object(self.build_dbs, "run", side_effect=fake_run) as run,
+            patch.object(self.build_dbs.sys, "stderr", stderr),
+        ):
+            self.build_dbs.pack_chewbbaca(self.salmonella, dest, work)
+        json_get.assert_not_called()
+        run_cmds = [call.args[0] for call in run.call_args_list]
+        self.assertTrue(run_cmds)
+        self.assertEqual(run_cmds[0][1], "PrepExternalSchema")
+        self.assertFalse(any("DownloadSchema" in str(cmd) for cmd in run_cmds))
+        urls = [call.args[0] for call in download.call_args_list]
+        self.assertTrue(any(url.endswith("STMMW_00001.fasta.gz") for url in urls))
+        self.assertTrue(any(url.endswith("Salmonella_enterica.trn") for url in urls))
+        self.assertFalse(any("chewbbaca.online" in url for url in urls if "prodigal" not in url))
+        log = stderr.getvalue()
+        self.assertIn("STMMW_11461", log)
+        self.assertIn("0 valid CDS", log)
+        with tarfile.open(dest) as tar:
+            names = tar.getnames()
+        self.assertTrue(all(name == "enterobase_senterica" or name.startswith("enterobase_senterica/") for name in names))
+        self.assertIn("enterobase_senterica/STMMW_00001.fasta", names)
+        self.assertIn("enterobase_senterica/short/STMMW_00001.fasta", names)
+        self.assertIn("enterobase_senterica/Salmonella_enterica.trn", names)
+        self.assertIn("enterobase_senterica/.schema_config", names)
+        self.assertIn("enterobase_senterica/.genes_list", names)
+        self.assertFalse(any("STMMW_11461.fasta" in name for name in names))
+
+
 class SchemaTests(unittest.TestCase):
     def test_schemas_are_valid_json_schema(self) -> None:
         try:
@@ -602,6 +932,7 @@ class SchemaTests(unittest.TestCase):
         for rel in (
             "nextflow_schema.json",
             "assets/schema_input.json",
+            "assets/schema_assembly_input.json",
             "schemas/isolate_summary.schema.json",
             "schemas/amr.schema.json",
             "schemas/serotype.schema.json",
@@ -670,6 +1001,8 @@ class SchemaTests(unittest.TestCase):
         self.assertIn("bring your own", (props["cgmlst_listeria"].get("description") or "").lower())
         self.assertIn("bring your own", (props["cgmlst_salmonella"].get("description") or "").lower())
         self.assertNotIn("s3://codonyat/refdb/public/chewbbaca/", props["cgmlst_listeria"].get("default") or "")
+        self.assertNotIn("s3://codonyat/refdb/public/chewbbaca/", props["cgmlst_listeria"].get("description") or "")
+        self.assertNotIn("s3://codonyat/refdb/public/chewbbaca/", props["cgmlst_salmonella"].get("description") or "")
         self.assertFalse(props["skip_lissero"]["default"])
         self.assertFalse(props["skip_cgmlst"]["default"])
 
@@ -719,6 +1052,28 @@ class SchemaTests(unittest.TestCase):
             databases,
         )
         self.assertIn("INDEX_AMRFINDER", databases)
+        for rel in (
+            "README.md",
+            "docs/databases.md",
+            "CHANGELOG.md",
+            "nextflow_schema.json",
+            "nextflow.config",
+            "main.nf",
+            "workflows/isolate.nf",
+            "bin/build_dbs.py",
+        ):
+            text = (ROOT / rel).read_text()
+            self.assertNotIn("s3://codonyat/refdb/public/chewbbaca/", text, rel)
+            self.assertNotIn("a5fd3f61cfce98290fd444b61fa86d24", text, rel)
+            self.assertNotIn("4ecda22b2fe6d30d721e40c775d2b7de", text, rel)
+        self.assertNotIn("s3://codonyat/refdb/public/chewbbaca/", readme)
+        self.assertNotIn("s3://codonyat/refdb/public/chewbbaca/", databases)
+        self.assertIn("academic use; commercial use requires licence from provider", databases.lower())
+        self.assertIn("https://bigsdb.pasteur.fr/policy", databases)
+        self.assertIn("https://enterobase.readthedocs.io/en/latest/enterobase-terms-of-use.html", databases)
+        self.assertTrue((ROOT / "assets" / "schema_assembly_input.json").is_file())
+        self.assertTrue((ROOT / "assets" / "schema_input.json").is_file())
+        self.assertTrue((ROOT / "nextflow_schema.json").is_file())
 
     def test_output_schema_columns(self) -> None:
         summary = json.loads((ROOT / "schemas" / "isolate_summary.schema.json").read_text())

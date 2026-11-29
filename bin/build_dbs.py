@@ -5,12 +5,14 @@ Writes <outdir>/<db>/<version>/<file>.tar.gz plus an md5 sidecar. Does not uploa
 
 Layout matches pipeline params:
   s3://codonyat/refdb/public/<db>/<version>/<file>.tar.gz
-  s3://codonyat/refdb/public/chewbbaca/<scheme>/<version>/<file>.tar.gz
+  chewbbaca/<scheme>/<version>/<file>.tar.gz  (bring-your-own; not published)
 """
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -19,6 +21,7 @@ import sys
 import tarfile
 import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -69,11 +72,13 @@ DBS = {
         "source": "https://chewbbaca.online/api/NS/api/",
         "licence": "Institut Pasteur BIGSdb-Lm cgMLST (Moura et al. 2016); consult Pasteur BIGSdb terms. chewBBACA is GPL-3.0.",
         "chewbbaca": True,
+        "chewiens": True,
         "scheme": "cgMLST1748",
         "species_name": "Listeria monocytogenes",
-        "schema_name": "cgMLST1748",
+        "species_id": "18",
+        "schema_name": "cgMLST",
         "ptf": "Listeria_monocytogenes.trn",
-        "fallback": "https://bigsdb.pasteur.fr/listeria/ (cgMLST, 1748 loci) via chewBBACA PrepExternalSchema",
+        "fallback": "Chewie-NS species 18 schema 1 (name cgMLST) zip?request_type=download; pack as cgMLST1748/moura2016",
         "n_loci": 1748,
     },
     "chewbbaca_enterobase_senterica": {
@@ -82,13 +87,13 @@ DBS = {
         "source": "https://enterobase.warwick.ac.uk/schemes/Salmonella.cgMLSTv2/",
         "licence": "Enterobase data policy (Warwick); cite Alikhan et al. / Achtman cgMLST. chewBBACA is GPL-3.0.",
         "chewbbaca": True,
+        "enterobase": True,
         "scheme": "enterobase_senterica",
         "species_name": "Salmonella enterica",
         "schema_name": "Salmonella.cgMLSTv2",
         "ptf": "Salmonella_enterica.trn",
         "fallback": "https://enterobase.warwick.ac.uk/schemes/Salmonella.cgMLSTv2/ (3002 loci) via chewBBACA PrepExternalSchema",
         "n_loci": 3002,
-        "chewiens": True,
     },
 }
 
@@ -243,92 +248,309 @@ def dest_path(outdir: Path, key: str, spec: dict) -> Path:
 
 def json_get(url: str) -> object:
     with urllib.request.urlopen(url) as response:
-        import json
-
         return json.loads(response.read().decode("utf-8"))
 
 
-def pack_chewbbaca(spec: dict, dest: Path, work: Path) -> None:
-    """Pack a chewBBACA schema. Prefers Chewie-NS zip; falls back to chewie CLI.
+def jsonld_value(node: object, *keys: str) -> str:
+    """Return a scalar from a Chewie-NS JSON-LD {type,value} object or a plain field."""
+    current: object = node
+    for key in keys:
+        if not isinstance(current, dict):
+            return ""
+        current = current.get(key)
+    if current is None:
+        return ""
+    if isinstance(current, dict) and "value" in current:
+        current = current["value"]
+    return str(current).strip()
 
-    Does not upload to S3. Requires network and, for PrepExternalSchema fallback,
-    a chewBBACA (`chewie`) install.
+
+def jsonld_id(uri: str) -> str:
+    return uri.rstrip("/").split("/")[-1] if uri else ""
+
+
+def chewiens_records(payload: object) -> list[dict]:
+    if isinstance(payload, list):
+        return [item for item in payload if isinstance(item, dict)]
+    if isinstance(payload, dict):
+        for key in ("data", "species", "schemas", "message"):
+            value = payload.get(key)
+            if isinstance(value, list):
+                return [item for item in value if isinstance(item, dict)]
+    return []
+
+
+def find_chewiens_species(items: list[dict], spec: dict) -> str | None:
+    """Match Chewie-NS species by id and/or scientific name (JSON-LD aware)."""
+    want_name = (spec.get("species_name") or "").strip().lower()
+    want_id = str(spec.get("species_id") or "").strip()
+    for item in items:
+        name = jsonld_value(item, "name").lower()
+        uri = jsonld_value(item, "species") or jsonld_value(item, "id")
+        species_id = jsonld_id(uri) or str(item.get("id") or item.get("species_id") or "").strip()
+        if want_id and species_id != want_id:
+            continue
+        if want_name and name != want_name:
+            continue
+        if species_id:
+            return species_id
+    return None
+
+
+def find_chewiens_schema(items: list[dict], spec: dict) -> str | None:
+    """Match a Chewie-NS schema by name. Never fall back to schema_items[0]."""
+    want_name = (spec.get("schema_name") or "").strip().lower()
+    if not want_name:
+        return None
+    for item in items:
+        name = jsonld_value(item, "name").lower()
+        uri = jsonld_value(item, "schemas") or jsonld_value(item, "id")
+        schema_id = jsonld_id(uri) or str(item.get("id") or item.get("schema_id") or "").strip()
+        if name == want_name and schema_id:
+            return schema_id
+    return None
+
+
+def is_zip_file(path: Path) -> bool:
+    if not path.is_file() or path.stat().st_size < 4:
+        return False
+    with path.open("rb") as handle:
+        magic = handle.read(4)
+    return magic[:2] == b"PK"
+
+
+def unzip_archive(archive: Path, dest: Path) -> None:
+    dest.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive) as zf:
+        zf.extractall(dest)
+
+
+def gunzip_file(src: Path, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(src, "rb") as hin, dest.open("wb") as hout:
+        shutil.copyfileobj(hin, hout)
+
+
+def ptf_url(spec: dict) -> str:
+    return PTF_BASE + spec.get("ptf", "")
+
+
+def download_ptf(spec: dict, dest_dir: Path) -> Path:
+    name = spec.get("ptf") or ""
+    if not name:
+        raise SystemExit("chewBBACA spec is missing ptf")
+    dest = dest_dir / name
+    download(ptf_url(spec), dest)
+    return dest
+
+
+def chewie_bin() -> str | None:
+    return shutil.which("chewie") or shutil.which("chewBBACA.py")
+
+
+def pack_chewbbaca(spec: dict, dest: Path, work: Path) -> None:
+    """Pack a chewBBACA schema as a single top-level scheme directory plus .trn.
+
+    Listeria: Chewie-NS zip (`?request_type=download`). Does not call DownloadSchema
+    (chewBBACA 3.3.10 raises JSONDecodeError on Chewie-NS JSON-LD).
+    Salmonella: public EnteroBase cgMLST v2 allele listing + PrepExternalSchema.
+    Chewie-NS Salmonella only has wgMLST, so it is not used.
     """
     work.mkdir(parents=True, exist_ok=True)
     extracted = work / "schema"
     packed = False
-    if spec.get("species_name"):
+    if spec.get("chewiens"):
         packed = try_chewiens_zip(spec, extracted)
-    if not packed:
-        packed = try_chewie_cli(spec, extracted)
+    elif spec.get("enterobase"):
+        packed = try_enterobase_schema(spec, extracted, work)
     if not packed:
         raise SystemExit(
             "Could not download chewBBACA schema "
-            f"{spec.get('scheme')}. Install chewBBACA (`chewie`) and retry, or pack "
-            f"manually: {spec.get('fallback')}. Prodigal training file: {PTF_BASE}{spec.get('ptf', '')}"
+            f"{spec.get('scheme')}. {spec.get('fallback')}. "
+            f"Prodigal training file: {ptf_url(spec)}"
         )
     inner = flatten_extracted(extracted)
+    download_ptf(spec, inner)
     pack_directory(inner, dest, spec.get("scheme") or "schema")
 
 
 def try_chewiens_zip(spec: dict, dest: Path) -> bool:
-    species_name = (spec.get("species_name") or "").lower()
-    schema_hint = (spec.get("schema_name") or spec.get("scheme") or "").lower()
+    """Download a Chewie-NS schema zip. Match species id + schema name; parse JSON-LD."""
     try:
         listing = json_get(CHEWIENS_BASE.rstrip("/") + "/species/list")
     except Exception as exc:  # noqa: BLE001
         print(f"Chewie-NS species list failed: {exc}", file=sys.stderr)
         return False
-    items = listing if isinstance(listing, list) else listing.get("data") or listing.get("species") or []
-    species_id = None
-    for item in items:
-        name = str(item.get("name") or item.get("species") or "").lower()
-        if name == species_name:
-            species_id = item.get("id") or item.get("species_id")
-            break
+    species_id = find_chewiens_species(chewiens_records(listing), spec)
     if not species_id:
-        print(f"Chewie-NS has no species named {spec.get('species_name')}", file=sys.stderr)
+        print(
+            f"Chewie-NS has no species matching id={spec.get('species_id')!r} "
+            f"name={spec.get('species_name')!r}",
+            file=sys.stderr,
+        )
         return False
     try:
         schemas = json_get(CHEWIENS_BASE.rstrip("/") + f"/species/{species_id}/schemas")
     except Exception as exc:  # noqa: BLE001
         print(f"Chewie-NS schema list failed: {exc}", file=sys.stderr)
         return False
-    schema_items = schemas if isinstance(schemas, list) else schemas.get("data") or schemas.get("schemas") or []
-    schema_id = None
-    for item in schema_items:
-        name = str(item.get("name") or item.get("schema_name") or "").lower()
-        if schema_hint in name or name in schema_hint:
-            schema_id = item.get("id") or item.get("schema_id")
-            break
-    if schema_id is None and schema_items:
-        schema_id = schema_items[0].get("id") or schema_items[0].get("schema_id")
+    schema_id = find_chewiens_schema(chewiens_records(schemas), spec)
     if not schema_id:
+        print(
+            f"Chewie-NS species {species_id} has no schema named {spec.get('schema_name')!r} "
+            "(not falling back to schema_items[0])",
+            file=sys.stderr,
+        )
         return False
-    zip_url = CHEWIENS_BASE.rstrip("/") + f"/species/{species_id}/schemas/{schema_id}/zip"
+    zip_url = (
+        CHEWIENS_BASE.rstrip("/")
+        + f"/species/{species_id}/schemas/{schema_id}/zip?request_type=download"
+    )
     zip_path = dest.parent / "schema.zip"
     try:
         download(zip_url, zip_path)
+        if not is_zip_file(zip_path):
+            preview = zip_path.read_bytes()[:200]
+            print(
+                f"Chewie-NS zip is not a ZIP archive ({zip_url}); "
+                f"bare /zip returns a JSON list. First bytes: {preview!r}",
+                file=sys.stderr,
+            )
+            return False
         dest.mkdir(parents=True, exist_ok=True)
-        run(["unzip", "-q", str(zip_path), "-d", str(dest)])
+        unzip_archive(zip_path, dest)
         return True
     except Exception as exc:  # noqa: BLE001
         print(f"Chewie-NS zip download failed ({zip_url}): {exc}", file=sys.stderr)
         return False
 
 
-def try_chewie_cli(spec: dict, dest: Path) -> bool:
-    chewie = shutil.which("chewie") or shutil.which("chewBBACA.py")
-    if not chewie:
+def enterobase_allele_files(names: list[str]) -> list[str]:
+    files = []
+    for name in names:
+        lower = name.lower()
+        if lower in {"*", "parent directory"}:
+            continue
+        if lower.endswith((".fasta.gz", ".fa.gz", ".fasta", ".fa")):
+            files.append(name)
+    return files
+
+
+def log_dropped_loci(schema_dir: Path, spec: dict, search_dirs: list[Path] | None = None) -> list[str]:
+    """Log loci dropped by PrepExternalSchema (e.g. STMMW_11461 had 0 valid CDS)."""
+    roots: list[Path] = [schema_dir, schema_dir.parent]
+    if search_dirs:
+        roots.extend(search_dirs)
+    seen: set[Path] = set()
+    dropped: list[str] = []
+    candidates: list[Path] = []
+    for root in roots:
+        if root in seen or not root.exists():
+            continue
+        seen.add(root)
+        candidates.extend(
+            [
+                root / f"{schema_dir.name}_invalid_loci.txt",
+                root / f"{schema_dir.name}_invalid_genes.txt",
+                *sorted(root.glob("*invalid_loci.txt")),
+                *sorted(root.glob("*invalid_genes.txt")),
+            ]
+        )
+    for path in candidates:
+        if path.is_file():
+            dropped = [line.strip() for line in path.read_text().splitlines() if line.strip()]
+            break
+    if not dropped:
+        stats_files: list[Path] = []
+        for root in seen:
+            stats_files.extend(sorted(root.glob("*summary_stats.tsv")))
+        for stats in stats_files:
+            with stats.open() as handle:
+                header = handle.readline()
+                cols = header.rstrip("\n").split("\t")
+                try:
+                    valid_idx = next(i for i, col in enumerate(cols) if "valid" in col.lower())
+                    id_idx = 0
+                except StopIteration:
+                    continue
+                for line in handle:
+                    parts = line.rstrip("\n").split("\t")
+                    if len(parts) > valid_idx and parts[valid_idx] in {"0", "0.0"}:
+                        dropped.append(parts[id_idx])
+    fasta_count = sum(
+        1
+        for path in schema_dir.iterdir()
+        if path.is_file() and path.suffix.lower() in {".fasta", ".fa"}
+    )
+    expected = spec.get("n_loci")
+    print(
+        f"PrepExternalSchema kept {fasta_count} of {expected} loci; dropped {len(dropped)}",
+        file=sys.stderr,
+    )
+    for locus in dropped:
+        print(f"PrepExternalSchema dropped locus {locus} (0 valid CDS)", file=sys.stderr)
+    return dropped
+
+
+def try_enterobase_schema(spec: dict, dest: Path, work: Path) -> bool:
+    """Download EnteroBase cgMLST v2 allele FASTAs and run chewBBACA PrepExternalSchema."""
+    listing_url = spec["source"]
+    listing_url = listing_url if listing_url.endswith("/") else f"{listing_url}/"
+    try:
+        with urllib.request.urlopen(listing_url) as response:
+            html = response.read().decode("utf-8", errors="replace")
+    except Exception as exc:  # noqa: BLE001
+        print(f"EnteroBase listing failed ({listing_url}): {exc}", file=sys.stderr)
         return False
-    dest.mkdir(parents=True, exist_ok=True)
-    cmd = [chewie, "DownloadSchema", "-sp", spec.get("species_name", ""), "-sc", spec.get("schema_name", ""), "-o", str(dest)]
+    files = enterobase_allele_files(relative_ftp_files(html))
+    if not files:
+        print(f"No allele FASTA files listed at {listing_url}", file=sys.stderr)
+        return False
+    alleles = work / "alleles"
+    alleles.mkdir(parents=True, exist_ok=True)
+    for name in files:
+        raw = alleles / name
+        try:
+            download(urljoin(listing_url, name), raw)
+        except Exception as exc:  # noqa: BLE001
+            print(f"EnteroBase allele download failed ({name}): {exc}", file=sys.stderr)
+            return False
+        if name.lower().endswith(".gz"):
+            gunzip_file(raw, alleles / Path(name).stem)
+            raw.unlink()
+    ptf_path = download_ptf(spec, work)
+    chewie = chewie_bin()
+    if not chewie:
+        print(
+            "chewBBACA (`chewie`) is required to run PrepExternalSchema on the EnteroBase listing",
+            file=sys.stderr,
+        )
+        return False
+    adapted = work / "adapted"
+    cmd = [
+        chewie,
+        "PrepExternalSchema",
+        "-g",
+        str(alleles),
+        "-o",
+        str(adapted),
+        "--ptf",
+        str(ptf_path),
+    ]
     try:
         run(cmd)
-        return True
     except Exception as exc:  # noqa: BLE001
-        print(f"{chewie} DownloadSchema failed: {exc}", file=sys.stderr)
+        print(f"{chewie} PrepExternalSchema failed: {exc}", file=sys.stderr)
         return False
+    if not adapted.exists():
+        print(f"PrepExternalSchema produced no output at {adapted}", file=sys.stderr)
+        return False
+    inner = flatten_extracted(adapted)
+    log_dropped_loci(inner, spec, search_dirs=[work, adapted.parent])
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(inner, dest)
+    return True
 
 
 def build_one(key: str, spec: dict, outdir: Path, work: Path) -> Path:
@@ -362,8 +584,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--outdir", required=True, type=Path, help="Local output root (NOT an s3:// path)")
     parser.add_argument(
         "--only",
+        "--build_dbs_only",
+        dest="only",
         default="",
-        help="Comma-separated subset: kraken2,checkm2,bakta_light,bakta_full,amrfinderplus,chewbbaca_cgMLST1748,chewbbaca_enterobase_senterica",
+        help=(
+            "Comma-separated subset: kraken2,checkm2,bakta_light,bakta_full,amrfinderplus,"
+            "chewbbaca_cgMLST1748,chewbbaca_enterobase_senterica. "
+            "--build_dbs_only is an alias of --only (the Nextflow param name)."
+        ),
     )
     parser.add_argument("--dry-run", action="store_true", help="Print planned downloads and exit")
     args = parser.parse_args(argv)
