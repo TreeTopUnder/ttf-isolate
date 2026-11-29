@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "LisSero 0.4.9"
+exit 0

@@ -2,6 +2,35 @@
 
 All notable changes to `ttf-isolate` are documented in this file.
 
+## [0.2.0] - 2026-11-29
+
+### Added
+
+- Phase 2 species-specific typing. Species comes from the samplesheet `species` column when given, otherwise from the Kraken 2 gate.
+- `assets/species_map.tsv` now maps species → AMRFinder organism, mlst scheme, serotyper, and cgMLST scheme.
+- Serotyping (matching species only): LisSero (Listeria), SISTR + SeqSero2 (Salmonella), ECTyper (E. coli), Kleborate K/O loci and virulence (Klebsiella pneumoniae). nf-core modules.
+- chewBBACA AlleleCall cgMLST for Listeria cgMLST1748 (Pasteur/Moura) and Salmonella Enterobase-style cgMLST v2. Scheme params `--cgmlst_listeria` and `--cgmlst_salmonella` default to unset (schemes are not published yet; bring your own). Intended layout once published: `s3://codonyat/refdb/public/chewbbaca/<scheme>/<version>/`.
+- Stable typing outputs: `results/typing/serotype.tsv`, `results/typing/cgmlst_alleles.tsv`, `results/typing/cgmlst_summary.tsv` plus JSON Schemas.
+- Additive `serotype` and `cgmlst_completeness` columns on `isolate_summary.tsv`.
+- Skip flags: `--skip_lissero`, `--skip_sistr`, `--skip_seqsero2`, `--skip_ectyper`, `--skip_kleborate`, `--skip_cgmlst`.
+- `bin/build_dbs.py` packs chewBBACA schemes (local only; does not upload to S3).
+- Stub binaries and tiny fixture schemes so CI stays offline.
+
+### Fixed
+
+- `bin/build_dbs.py` mirrors the pinned NCBI AMRFinderPlus folder `database/<major>/<version>/` (not `latest/`) and downloads only relative file links, so the HHS footer URL is not fetched. The packer then runs `amrfinder_index` so the archive includes BLAST and HMM indexes.
+- INDEX_AMRFINDER indexes an unpacked AMRFinderPlus DB when BLAST/HMM indexes are missing, so a raw NCBI layout still runs.
+- Default v0.2.0 run does not stage unpublished chewBBACA scheme archives. `--cgmlst_listeria` and `--cgmlst_salmonella` default to unset; chewBBACA is skipped per species with a warning and typing TSV cgMLST columns as `NA`.
+- `UNTAR_KRAKEN2` routes to `--large_queue` with 16 GB RAM and 80 GB disk for the ~12 GB Standard-16 archive.
+- `--bakta_db_full` defaults to unset (the published `bakta-full-6.0.tar.gz` path does not exist). Bring your own if `--bakta_db_type full`.
+- `--build_dbs` and `--build_dbs_only` are `hidden` in `nextflow_schema.json` so they do not appear on the app parameter form.
+
+### Notes
+
+- Typing covers Listeria monocytogenes, Salmonella enterica, Escherichia coli, and Klebsiella pneumoniae. Enterobacter, Campylobacter, and S. aureus remain MLST/AMRFinderPlus-only.
+- Species with no serotyper or cgMLST scheme pass through as `NA`. Unset `--cgmlst_listeria` / `--cgmlst_salmonella` also write `NA` (schemes are not published yet; bring your own).
+- Typing does not depend on CheckM2. CheckM2 stays optional and off by default (`--skip_checkm2 true` from v0.1.1). The CheckM2 database is not provided by TreeTopFlow; bring your own if you enable it.
+
 ## [0.1.1] - 2026-11-29
 
 ### Changed

@@ -18,7 +18,9 @@
         "checkm2_contamination",
         "mlst_scheme",
         "st",
-        "alleles"
+        "alleles",
+        "serotype",
+        "cgmlst_completeness"
     ],
     "properties": {
         "sample": {
@@ -88,6 +90,16 @@
         "alleles": {
             "type": "string",
             "description": "mlst allele calls joined with semicolons (gene:allele or raw mlst trailing columns)."
+        },
+        "serotype": {
+            "type": "string",
+            "description": "Primary serotype/serovar/K-O call (LisSero, SISTR, SeqSero2, ECTyper, or Kleborate). NA when the species has no serotyper, the module was skipped, or there was no call."
+        },
+        "cgmlst_completeness": {
+            "type": ["number", "string"],
+            "description": "chewBBACA (EXC + INF) / n_loci as a fraction in [0, 1]. NA when the species has no cgMLST scheme, cgMLST was skipped, or AlleleCall produced no statistics.",
+            "minimum": 0,
+            "maximum": 1
         }
     }
 }

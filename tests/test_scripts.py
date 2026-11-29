@@ -5,12 +5,14 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "bin"
@@ -69,6 +71,8 @@ class ParseKraken2Tests(unittest.TestCase):
         self.assertEqual(row["contamination_flag"], "false")
         self.assertEqual(row["amrfinder_organism"], "Listeria_monocytogenes")
         self.assertEqual(row["mlst_scheme"], "lmonocytogenes")
+        self.assertEqual(row["serotyper"], "lissero")
+        self.assertEqual(row["cgmlst_scheme"], "cgMLST1748")
 
     def test_low_fraction_and_secondary_flag_contamination(self) -> None:
         mixed = (
@@ -95,7 +99,17 @@ class ParseKraken2Tests(unittest.TestCase):
         self.assertEqual(row["species_fraction"], "")
         self.assertEqual(row["amrfinder_organism"], "Salmonella")
         self.assertEqual(row["mlst_scheme"], "senterica")
+        self.assertEqual(row["serotyper"], "sistr,seqsero2")
+        self.assertEqual(row["cgmlst_scheme"], "enterobase_senterica")
         self.assertEqual(row["contamination_flag"], "true")
+
+    def test_unknown_klebsiella_does_not_inherit_kleborate(self) -> None:
+        report = " 98.00\t980\t0\tS\t570\tKlebsiella variicola\n"
+        row = self._run(report, sample="kv")
+        self.assertEqual(row["species"], "Klebsiella variicola")
+        self.assertEqual(row["serotyper"], "")
+        self.assertEqual(row["cgmlst_scheme"], "")
+        self.assertTrue(row["amrfinder_organism"])
 
 
 class CollateSummaryTests(unittest.TestCase):
@@ -158,6 +172,149 @@ class CollateSummaryTests(unittest.TestCase):
         self.assertEqual(row["mlst_scheme"], "lmonocytogenes")
         self.assertEqual(row["st"], "1")
         self.assertIn("abcZ(1)", row["alleles"])
+        self.assertEqual(row["serotype"], "NA")
+        self.assertEqual(row["cgmlst_completeness"], "NA")
+
+    def test_joins_serotype_and_cgmlst_without_checkm2(self) -> None:
+        species = write(
+            self.tmpdir / "species" / "ERR022075.species.tsv",
+            "sample\tspecies\tspecies_fraction\tcontamination_flag\tmlst_scheme\n"
+            "ERR022075\tListeria monocytogenes\t0.950000\tfalse\tlmonocytogenes\n",
+        )
+        serotype = write(
+            self.tmpdir / "serotype.tsv",
+            "sample\tspecies\ttool\tserotype\tantigen_profile\tqc\tvirulence\tnotes\n"
+            "ERR022075\tListeria monocytogenes\tlissero\tIIa\tNA\tNA\tNA\tNA\n",
+        )
+        cgmlst = write(
+            self.tmpdir / "cgmlst_summary.tsv",
+            "sample\tscheme\tn_loci\tn_exact\tn_inferred\tn_missing\tcgmlst_completeness\n"
+            "ERR022075\tcgMLST1748\t1748\t1700\t20\t28\t0.983982\n",
+        )
+        out = self.tmpdir / "isolate_summary.tsv"
+        subprocess.check_call(
+            [
+                sys.executable,
+                str(BIN / "collate_isolate_summary.py"),
+                "--species",
+                str(species),
+                "--serotype",
+                str(serotype),
+                "--cgmlst-summary",
+                str(cgmlst),
+                "--output",
+                str(out),
+            ]
+        )
+        with out.open() as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row["serotype"], "IIa")
+        self.assertEqual(row["cgmlst_completeness"], "0.983982")
+        self.assertEqual(row["checkm2_completeness"], "NA")
+        self.assertEqual(row["checkm2_contamination"], "NA")
+
+
+class CollateTypingTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmpdir = Path(tempfile.mkdtemp(prefix="ttf-typing-"))
+        self.addCleanup(shutil.rmtree, self.tmpdir, True)
+
+    def test_lissero_and_na_passthrough(self) -> None:
+        species_lm = write(
+            self.tmpdir / "ERR022075.species.tsv",
+            "sample\tspecies\tserotyper\tcgmlst_scheme\n"
+            "ERR022075\tListeria monocytogenes\tlissero\tcgMLST1748\n",
+        )
+        species_sa = write(
+            self.tmpdir / "SRR1966441.species.tsv",
+            "sample\tspecies\tserotyper\tcgmlst_scheme\n"
+            "SRR1966441\tStaphylococcus aureus\t\t\n",
+        )
+        lissero = write(
+            self.tmpdir / "ERR022075.tsv",
+            "ID\tSEROTYPE\tPRS\tCOMMENT\nERR022075.fa\tIIa\t+\t\n",
+        )
+        alleles = write(
+            self.tmpdir / "cgMLST1748_results_alleles.tsv",
+            "FILE\tlmo0001\tlmo0002\nERR022075.fa\t1\tLNF\n",
+        )
+        stats = write(
+            self.tmpdir / "cgMLST1748_results_statistics.tsv",
+            "FILE\tEXC\tINF\tLNF\nERR022075.fa\t1\t0\t1\n",
+        )
+        serotype_out = self.tmpdir / "serotype.tsv"
+        alleles_out = self.tmpdir / "cgmlst_alleles.tsv"
+        summary_out = self.tmpdir / "cgmlst_summary.tsv"
+        subprocess.check_call(
+            [
+                sys.executable,
+                str(BIN / "collate_typing.py"),
+                "--species",
+                str(species_lm),
+                str(species_sa),
+                "--optional",
+                str(lissero),
+                str(alleles),
+                str(stats),
+                "--serotype-output",
+                str(serotype_out),
+                "--alleles-output",
+                str(alleles_out),
+                "--cgmlst-summary-output",
+                str(summary_out),
+            ]
+        )
+        with serotype_out.open() as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        by_sample = {row["sample"]: row for row in rows}
+        self.assertEqual(by_sample["ERR022075"]["tool"], "lissero")
+        self.assertEqual(by_sample["ERR022075"]["serotype"], "IIa")
+        self.assertEqual(by_sample["SRR1966441"]["tool"], "NA")
+        self.assertEqual(by_sample["SRR1966441"]["serotype"], "NA")
+        with alleles_out.open() as handle:
+            allele_rows = list(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual(len(allele_rows), 2)
+        self.assertEqual(allele_rows[0]["scheme"], "cgMLST1748")
+        with summary_out.open() as handle:
+            summaries = {row["sample"]: row for row in csv.DictReader(handle, delimiter="\t")}
+        self.assertEqual(summaries["ERR022075"]["cgmlst_completeness"], "0.500000")
+        self.assertEqual(summaries["SRR1966441"]["cgmlst_completeness"], "NA")
+
+    def test_mapped_cgmlst_without_allelecall_writes_na(self) -> None:
+        species = write(
+            self.tmpdir / "ERR022075.species.tsv",
+            "sample\tspecies\tserotyper\tcgmlst_scheme\n"
+            "ERR022075\tListeria monocytogenes\tlissero\tcgMLST1748\n",
+        )
+        serotype_out = self.tmpdir / "serotype.tsv"
+        alleles_out = self.tmpdir / "cgmlst_alleles.tsv"
+        summary_out = self.tmpdir / "cgmlst_summary.tsv"
+        subprocess.check_call(
+            [
+                sys.executable,
+                str(BIN / "collate_typing.py"),
+                "--species",
+                str(species),
+                "--serotype-output",
+                str(serotype_out),
+                "--alleles-output",
+                str(alleles_out),
+                "--cgmlst-summary-output",
+                str(summary_out),
+            ]
+        )
+        with summary_out.open() as handle:
+            summaries = list(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual(len(summaries), 1)
+        self.assertEqual(summaries[0]["sample"], "ERR022075")
+        self.assertEqual(summaries[0]["scheme"], "cgMLST1748")
+        self.assertEqual(summaries[0]["n_loci"], "NA")
+        self.assertEqual(summaries[0]["cgmlst_completeness"], "NA")
+        with alleles_out.open() as handle:
+            allele_rows = list(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual(allele_rows, [])
 
     def test_skipped_checkm2_writes_na_columns(self) -> None:
         species = write(
@@ -208,6 +365,8 @@ class CollateSummaryTests(unittest.TestCase):
             "mlst_scheme",
             "st",
             "alleles",
+            "serotype",
+            "cgmlst_completeness",
         ])
         self.assertEqual(rows[0]["checkm2_completeness"], "NA")
         self.assertEqual(rows[0]["checkm2_contamination"], "NA")
@@ -304,6 +463,11 @@ class BuildDbsTests(unittest.TestCase):
         self.assertIn("checkm2-1.1.0.tar.gz", proc.stdout)
         self.assertIn("bakta-light-6.0.tar.gz", proc.stdout)
         self.assertIn("amrfinderplus-2026-10-29.1.tar.gz", proc.stdout)
+        self.assertIn("/database/4.2/2026-10-29.1/", proc.stdout)
+        self.assertNotIn("/database/latest/", proc.stdout)
+        self.assertIn("cgMLST1748-moura2016.tar.gz", proc.stdout)
+        self.assertIn("enterobase_senterica-cgmlst_v2.tar.gz", proc.stdout)
+        self.assertIn("chewbbaca/cgMLST1748/moura2016", proc.stdout)
         with self.assertRaises(subprocess.CalledProcessError):
             subprocess.run(
                 [sys.executable, str(BIN / "build_dbs.py"), "--outdir", "s3://codonyat/refdb", "--dry-run"],
@@ -311,6 +475,121 @@ class BuildDbsTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
+
+
+class AmrfinderPackTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        sys.path.insert(0, str(BIN))
+        import build_dbs as build_dbs_mod
+
+        cls.build_dbs = build_dbs_mod
+
+    def setUp(self) -> None:
+        self.tmpdir = Path(tempfile.mkdtemp(prefix="ttf-amrfinder-"))
+        self.addCleanup(shutil.rmtree, self.tmpdir, True)
+
+    def test_relative_ftp_files_skips_footer_and_dirs(self) -> None:
+        html = """<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 3.2 Final//EN">
+<html>
+ <head>
+  <title>Index of /pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1</title>
+ </head>
+ <body>
+<h1>Index of /pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1</h1>
+<pre>Name                                                       Last modified      Size  <hr><a href="/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/">Parent Directory</a>                                                                -
+<a href="allele_counts_by_year/">allele_counts_by_year/</a>                                     2026-11-02 09:30    -
+<a href="changelogs/">changelogs/</a>                                                2026-11-02 09:30    -
+<a href="AMR.LIB">AMR.LIB</a>                                                    2026-11-02 09:30  105M
+<a href="AMRProt.fa">AMRProt.fa</a>                                                 2026-11-02 09:30  4.5M
+<a href="AMR_DNA-Escherichia.fa">AMR_DNA-Escherichia.fa</a>                                     2026-11-02 09:30  7.6K
+<a href="version.txt">version.txt</a>                                                2026-11-02 09:30   12
+<hr></pre>
+<a href="https://www.hhs.gov/vulnerability-disclosure-policy/index.html">HHS Vulnerability Disclosure</a>
+"""
+        files = self.build_dbs.relative_ftp_files(html)
+        self.assertEqual(
+            files,
+            ["AMR.LIB", "AMRProt.fa", "AMR_DNA-Escherichia.fa", "version.txt"],
+        )
+
+    def test_amrfinder_db_has_indexes_raw_and_indexed(self) -> None:
+        raw = self.tmpdir / "raw"
+        raw.mkdir()
+        (raw / "AMRProt").write_text("stub")
+        (raw / "AMR.LIB").write_text("stub")
+        (raw / "version.txt").write_text("2026-10-29.1\n")
+        self.assertFalse(self.build_dbs.amrfinder_db_has_indexes(raw))
+        indexed = self.tmpdir / "indexed"
+        indexed.mkdir()
+        (indexed / "AMRProt.phr").write_text("")
+        (indexed / "AMR_DNA-Escherichia.nin").write_text("")
+        (indexed / "AMR.LIB.h3m").write_text("")
+        self.assertTrue(self.build_dbs.amrfinder_db_has_indexes(indexed))
+
+    def test_index_amrfinder_db_calls_amrfinder_index(self) -> None:
+        raw = self.tmpdir / "raw"
+        raw.mkdir()
+        (raw / "AMR.LIB").write_text("stub")
+
+        def fake_run(cmd, cwd=None):
+            (raw / "AMRProt.phr").write_text("")
+            (raw / "AMR_DNA-Escherichia.nin").write_text("")
+            (raw / "AMR.LIB.h3m").write_text("")
+
+        with (
+            patch.object(
+                self.build_dbs.shutil,
+                "which",
+                side_effect=lambda name: "/usr/bin/amrfinder_index" if name == "amrfinder_index" else None,
+            ),
+            patch.object(self.build_dbs, "run", side_effect=fake_run) as run,
+        ):
+            self.build_dbs.index_amrfinder_db(raw)
+            run.assert_called_once_with(["/usr/bin/amrfinder_index", str(raw)])
+        self.assertTrue(self.build_dbs.amrfinder_db_has_indexes(raw))
+
+    def test_index_amrfinder_db_skips_when_indexed(self) -> None:
+        indexed = self.tmpdir / "indexed"
+        indexed.mkdir()
+        (indexed / "AMRProt.phr").write_text("")
+        (indexed / "AMR_DNA-Escherichia.nin").write_text("")
+        (indexed / "AMR.LIB.h3m").write_text("")
+        with patch.object(self.build_dbs, "run") as run:
+            self.build_dbs.index_amrfinder_db(indexed)
+            run.assert_not_called()
+
+    def test_pack_amrfinder_downloads_relative_files_only(self) -> None:
+        html = (
+            '<a href="/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/">Parent Directory</a>'
+            '<a href="allele_counts_by_year/">allele_counts_by_year/</a>'
+            '<a href="AMR.LIB">AMR.LIB</a>'
+            '<a href="version.txt">version.txt</a>'
+            '<a href="https://www.hhs.gov/vulnerability-disclosure-policy/index.html">HHS Vulnerability Disclosure</a>'
+        )
+        cm = MagicMock()
+        cm.read.return_value = html.encode()
+        cm.__enter__.return_value = cm
+        cm.__exit__.return_value = False
+
+        def fake_download(url, dest):
+            Path(dest).write_bytes(b"x")
+
+        dest = self.tmpdir / "out.tar.gz"
+        work = self.tmpdir / "work"
+        url = "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1/"
+        with (
+            patch.object(self.build_dbs.urllib.request, "urlopen", return_value=cm),
+            patch.object(self.build_dbs, "download", side_effect=fake_download) as download,
+            patch.object(self.build_dbs, "index_amrfinder_db") as index_db,
+            patch.object(self.build_dbs, "pack_directory"),
+        ):
+            self.build_dbs.pack_amrfinder(url, dest, work)
+            urls = [call.args[0] for call in download.call_args_list]
+        self.assertEqual(urls, [url + "AMR.LIB", url + "version.txt"])
+        self.assertFalse(any("hhs.gov" in item for item in urls))
+        self.assertFalse(any("latest" in item for item in urls))
+        index_db.assert_called_once()
 
 
 class SchemaTests(unittest.TestCase):
@@ -325,6 +604,9 @@ class SchemaTests(unittest.TestCase):
             "assets/schema_input.json",
             "schemas/isolate_summary.schema.json",
             "schemas/amr.schema.json",
+            "schemas/serotype.schema.json",
+            "schemas/cgmlst_alleles.schema.json",
+            "schemas/cgmlst_summary.schema.json",
         ):
             path = ROOT / rel
             with path.open() as handle:
@@ -349,7 +631,15 @@ class SchemaTests(unittest.TestCase):
             "checkm2_db",
             "skip_checkm2",
             "kraken2_db",
+            "cgmlst_listeria",
+            "cgmlst_salmonella",
             "species_map",
+            "skip_lissero",
+            "skip_sistr",
+            "skip_seqsero2",
+            "skip_ectyper",
+            "skip_kleborate",
+            "skip_cgmlst",
             "min_read_len",
             "min_species_fraction",
             "max_secondary_fraction",
@@ -361,6 +651,10 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(props["bakta_db_type"]["default"], "light")
         self.assertEqual(props["skip_checkm2"]["default"], True)
         self.assertTrue(props["checkm2_db"].get("default") in (None, "", "null"))
+        self.assertTrue(props["bakta_db_full"].get("default") in (None, "", "null"))
+        self.assertIn("bring your own", (props["bakta_db_full"].get("description") or "").lower())
+        self.assertTrue(props["build_dbs"].get("hidden"))
+        self.assertTrue(props["build_dbs_only"].get("hidden"))
         self.assertEqual(props["min_read_len"]["default"], 50)
         self.assertEqual(props["min_species_fraction"]["default"], 0.9)
         self.assertEqual(props["max_secondary_fraction"]["default"], 0.1)
@@ -369,18 +663,33 @@ class SchemaTests(unittest.TestCase):
             props["kraken2_db"]["default"].startswith("s3://codonyat/refdb/public/kraken2/")
         )
         self.assertTrue(props["kraken2_db"]["default"].endswith(".tar.gz"))
-        self.assertIn("s3://codonyat/refdb/public/checkm2/1.1.0/", props["checkm2_db"]["description"])
+        self.assertNotIn("s3://codonyat/refdb/public/checkm2/", props["checkm2_db"].get("description") or "")
+        self.assertIn("bring your own", (props["checkm2_db"].get("description") or "").lower())
+        self.assertTrue(props["cgmlst_listeria"].get("default") in (None, "", "null"))
+        self.assertTrue(props["cgmlst_salmonella"].get("default") in (None, "", "null"))
+        self.assertIn("bring your own", (props["cgmlst_listeria"].get("description") or "").lower())
+        self.assertIn("bring your own", (props["cgmlst_salmonella"].get("description") or "").lower())
+        self.assertNotIn("s3://codonyat/refdb/public/chewbbaca/", props["cgmlst_listeria"].get("default") or "")
+        self.assertFalse(props["skip_lissero"]["default"])
+        self.assertFalse(props["skip_cgmlst"]["default"])
 
     def test_nextflow_config_s3_defaults_and_offline_test_profile(self) -> None:
         config = (ROOT / "nextflow.config").read_text()
         self.assertIn("s3://codonyat/refdb/public/kraken2/", config)
-        self.assertIn("s3://codonyat/refdb/public/checkm2/1.1.0/", config)
+        self.assertNotIn("s3://codonyat/refdb/public/checkm2/", config)
         self.assertIn("s3://codonyat/refdb/public/bakta/6.0/", config)
+        self.assertNotIn("bakta-full-6.0", config)
+        self.assertRegex(config, r"bakta_db_full\s*=\s*null")
         self.assertIn("s3://codonyat/refdb/public/amrfinderplus/2026-10-29.1/", config)
         self.assertIn("skip_checkm2", config)
         self.assertRegex(config, r"skip_checkm2\s*=\s*true")
         self.assertRegex(config, r"checkm2_db\s*=\s*null")
-        self.assertIn("version         = '0.1.1'", config)
+        self.assertNotIn("s3://codonyat/refdb/public/chewbbaca/", config)
+        self.assertRegex(config, r"cgmlst_listeria\s*=\s*null")
+        self.assertRegex(config, r"cgmlst_salmonella\s*=\s*null")
+        self.assertIn("skip_lissero", config)
+        self.assertIn("skip_cgmlst", config)
+        self.assertIn("version         = '0.2.0'", config)
         self.assertIn("large_queue", config)
         test_config = (ROOT / "conf" / "test.config").read_text()
         self.assertIn("tests/fixtures", test_config)
@@ -391,6 +700,25 @@ class SchemaTests(unittest.TestCase):
         self.assertIn("BAKTA", aws)
         self.assertIn("CHECKM2", aws)
         self.assertIn("KRAKEN2", aws)
+        self.assertIn("UNTAR_KRAKEN2", aws)
+        self.assertIn("CHEWBBACA_LISTERIA", aws)
+        modules = (ROOT / "conf" / "modules.config").read_text()
+        self.assertIn("withName: UNTAR_KRAKEN2", modules)
+        self.assertIn("80.GB", modules)
+        self.assertRegex(modules, r"withName: UNTAR_KRAKEN2 \{[^}]*memory\s*=\s*16\.GB", re.S)
+        readme = (ROOT / "README.md").read_text()
+        databases = (ROOT / "docs" / "databases.md").read_text()
+        self.assertNotIn("s3://codonyat/refdb/public/checkm2/", readme)
+        self.assertNotIn("s3://codonyat/refdb/public/checkm2/", databases)
+        self.assertIn("bring your own", readme.lower())
+        self.assertIn("not provided by treetopflow", databases.lower())
+        self.assertIn("not published", databases.lower())
+        self.assertIn("bring your own", databases.lower())
+        self.assertIn(
+            "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1/",
+            databases,
+        )
+        self.assertIn("INDEX_AMRFINDER", databases)
 
     def test_output_schema_columns(self) -> None:
         summary = json.loads((ROOT / "schemas" / "isolate_summary.schema.json").read_text())
@@ -408,12 +736,19 @@ class SchemaTests(unittest.TestCase):
             "mlst_scheme",
             "st",
             "alleles",
+            "serotype",
+            "cgmlst_completeness",
         ]:
             self.assertIn(col, summary["properties"])
         self.assertIn("null", summary["properties"]["checkm2_completeness"]["type"])
         self.assertIn("null", summary["properties"]["checkm2_contamination"]["type"])
         self.assertIn("NA", summary["properties"]["checkm2_completeness"]["description"])
         self.assertIn("NA", summary["properties"]["checkm2_contamination"]["description"])
+        serotype = json.loads((ROOT / "schemas" / "serotype.schema.json").read_text())
+        self.assertIn("sample", serotype["required"])
+        self.assertIn("tool", serotype["properties"])
+        alleles = json.loads((ROOT / "schemas" / "cgmlst_alleles.schema.json").read_text())
+        self.assertEqual(alleles["required"], ["sample", "scheme", "locus", "allele"])
         amr = json.loads((ROOT / "schemas" / "amr.schema.json").read_text())
         self.assertIn("sample", amr["required"])
         self.assertIn("gene_symbol", amr["properties"])
@@ -427,8 +762,20 @@ class SpeciesMapTests(unittest.TestCase):
                 rows[row["species"]] = row
         self.assertEqual(rows["Listeria monocytogenes"]["amrfinder_organism"], "Listeria_monocytogenes")
         self.assertEqual(rows["Listeria monocytogenes"]["mlst_scheme"], "lmonocytogenes")
+        self.assertEqual(rows["Listeria monocytogenes"]["serotyper"], "lissero")
+        self.assertEqual(rows["Listeria monocytogenes"]["cgmlst_scheme"], "cgMLST1748")
         self.assertEqual(rows["Salmonella enterica"]["amrfinder_organism"], "Salmonella")
         self.assertEqual(rows["Salmonella enterica"]["mlst_scheme"], "senterica")
+        self.assertEqual(rows["Salmonella enterica"]["serotyper"], "sistr,seqsero2")
+        self.assertEqual(rows["Salmonella enterica"]["cgmlst_scheme"], "enterobase_senterica")
+        self.assertEqual(rows["Escherichia coli"]["serotyper"], "ectyper")
+        self.assertEqual(rows["Escherichia coli"]["cgmlst_scheme"], "")
+        self.assertEqual(rows["Klebsiella pneumoniae"]["serotyper"], "kleborate")
+        self.assertEqual(rows["Klebsiella pneumoniae"]["cgmlst_scheme"], "")
+        self.assertEqual(rows["Enterobacter cloacae"]["serotyper"], "")
+        self.assertEqual(rows["Campylobacter jejuni"]["serotyper"], "")
+        self.assertEqual(rows["Staphylococcus aureus"]["serotyper"], "")
+        self.assertIn("Enterobacter cloacae complex", rows)
 
 
 if __name__ == "__main__":

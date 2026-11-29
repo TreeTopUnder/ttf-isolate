@@ -1,0 +1,53 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/TreeTopUnder/ttf-isolate/main/schemas/cgmlst_summary.schema.json",
+    "title": "ttf-isolate results/typing/cgmlst_summary.tsv",
+    "description": "One row per isolate. NA when the species has no cgMLST scheme, cgMLST was skipped, or AlleleCall produced no statistics. Research use only.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "sample",
+        "scheme",
+        "n_loci",
+        "n_exact",
+        "n_inferred",
+        "n_missing",
+        "cgmlst_completeness"
+    ],
+    "properties": {
+        "sample": {
+            "type": "string",
+            "description": "Isolate identifier from the samplesheet sample column."
+        },
+        "scheme": {
+            "type": "string",
+            "description": "cgMLST scheme key (cgMLST1748, enterobase_senterica) or NA."
+        },
+        "n_loci": {
+            "type": ["integer", "string"],
+            "description": "Number of loci in the scheme / classification table. NA when untyped.",
+            "minimum": 0
+        },
+        "n_exact": {
+            "type": ["integer", "string"],
+            "description": "chewBBACA EXC exact allele matches. NA when untyped.",
+            "minimum": 0
+        },
+        "n_inferred": {
+            "type": ["integer", "string"],
+            "description": "chewBBACA INF inferred alleles. NA when untyped.",
+            "minimum": 0
+        },
+        "n_missing": {
+            "type": ["integer", "string"],
+            "description": "Loci without an exact or inferred call. NA when untyped.",
+            "minimum": 0
+        },
+        "cgmlst_completeness": {
+            "type": ["number", "string"],
+            "description": "(EXC + INF) / n_loci as a fraction in [0, 1]. NA when untyped.",
+            "minimum": 0,
+            "maximum": 1
+        }
+    }
+}

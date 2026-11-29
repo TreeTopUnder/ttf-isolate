@@ -1,33 +1,34 @@
-species	amrfinder_organism	mlst_scheme
-Acinetobacter baumannii	Acinetobacter_baumannii	abaumannii
-Burkholderia cepacia	Burkholderia_cepacia	bcepaceia
-Burkholderia mallei	Burkholderia_mallei	
-Burkholderia pseudomallei	Burkholderia_pseudomallei	bpseudomallei
-Campylobacter coli	Campylobacter	ccoli
-Campylobacter jejuni	Campylobacter	cjejuni
-Citrobacter freundii	Citrobacter_freundii	cfreundii
-Clostridioides difficile	Clostridioides_difficile	cdifficile
-Enterobacter cloacae	Enterobacter_cloacae	ecloacae
-Enterococcus faecalis	Enterococcus_faecalis	efaecalis
-Enterococcus faecium	Enterococcus_faecium	efaecium
-Escherichia coli	Escherichia	ecoli
-Klebsiella oxytoca	Klebsiella_oxytoca	koxytoca
-Klebsiella pneumoniae	Klebsiella_pneumoniae	kpneumoniae
-Listeria monocytogenes	Listeria_monocytogenes	lmonocytogenes
-Mycobacterium tuberculosis	Mycobacterium_tuberculosis	mtuberculosis
-Neisseria gonorrhoeae	Neisseria_gonorrhoeae	ngonorrhoeae
-Neisseria meningitidis	Neisseria_meningitidis	nmeningitidis
-Pseudomonas aeruginosa	Pseudomonas_aeruginosa	paeruginosa
-Salmonella enterica	Salmonella	senterica
-Salmonella typhimurium	Salmonella	senterica
-Serratia marcescens	Serratia_marcescens	smarcescens
-Shigella flexneri	Escherichia	sflexneri
-Shigella sonnei	Escherichia	ssonnei
-Staphylococcus aureus	Staphylococcus_aureus	saureus
-Staphylococcus pseudintermedius	Staphylococcus_pseudintermedius	spseudintermedius
-Streptococcus agalactiae	Streptococcus_agalactiae	sagalactiae
-Streptococcus pneumoniae	Streptococcus_pneumoniae	spneumoniae
-Streptococcus pyogenes	Streptococcus_pyogenes	spyogenes
-Vibrio cholerae	Vibrio_cholerae	vcholerae
-Vibrio parahaemolyticus	Vibrio_parahaemolyticus	vparahaemolyticus
-Vibrio vulnificus	Vibrio_vulnificus	vvulnificus
+species	amrfinder_organism	mlst_scheme	serotyper	cgmlst_scheme
+Acinetobacter baumannii	Acinetobacter_baumannii	abaumannii		
+Burkholderia cepacia	Burkholderia_cepacia	bcepaceia		
+Burkholderia mallei	Burkholderia_mallei			
+Burkholderia pseudomallei	Burkholderia_pseudomallei	bpseudomallei		
+Campylobacter coli	Campylobacter	ccoli		
+Campylobacter jejuni	Campylobacter	cjejuni		
+Citrobacter freundii	Citrobacter_freundii	cfreundii		
+Clostridioides difficile	Clostridioides_difficile	cdifficile		
+Enterobacter cloacae	Enterobacter_cloacae	ecloacae		
+Enterobacter cloacae complex	Enterobacter_cloacae	ecloacae		
+Enterococcus faecalis	Enterococcus_faecalis	efaecalis		
+Enterococcus faecium	Enterococcus_faecium	efaecium		
+Escherichia coli	Escherichia	ecoli	ectyper	
+Klebsiella oxytoca	Klebsiella_oxytoca	koxytoca		
+Klebsiella pneumoniae	Klebsiella_pneumoniae	kpneumoniae	kleborate	
+Listeria monocytogenes	Listeria_monocytogenes	lmonocytogenes	lissero	cgMLST1748
+Mycobacterium tuberculosis	Mycobacterium_tuberculosis	mtuberculosis		
+Neisseria gonorrhoeae	Neisseria_gonorrhoeae	ngonorrhoeae		
+Neisseria meningitidis	Neisseria_meningitidis	nmeningitidis		
+Pseudomonas aeruginosa	Pseudomonas_aeruginosa	paeruginosa		
+Salmonella enterica	Salmonella	senterica	sistr,seqsero2	enterobase_senterica
+Salmonella typhimurium	Salmonella	senterica	sistr,seqsero2	enterobase_senterica
+Serratia marcescens	Serratia_marcescens	smarcescens		
+Shigella flexneri	Escherichia	sflexneri		
+Shigella sonnei	Escherichia	ssonnei		
+Staphylococcus aureus	Staphylococcus_aureus	saureus		
+Staphylococcus pseudintermedius	Staphylococcus_pseudintermedius	spseudintermedius		
+Streptococcus agalactiae	Streptococcus_agalactiae	sagalactiae		
+Streptococcus pneumoniae	Streptococcus_pneumoniae	spneumoniae		
+Streptococcus pyogenes	Streptococcus_pyogenes	spyogenes		
+Vibrio cholerae	Vibrio_cholerae	vcholerae		
+Vibrio parahaemolyticus	Vibrio_parahaemolyticus	vparahaemolyticus		
+Vibrio vulnificus	Vibrio_vulnificus	vvulnificus		

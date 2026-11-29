@@ -1,0 +1,27 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/TreeTopUnder/ttf-isolate/main/schemas/cgmlst_alleles.schema.json",
+    "title": "ttf-isolate results/typing/cgmlst_alleles.tsv",
+    "description": "Long-format chewBBACA AlleleCall profiles. One row per sample, scheme, and locus. Samples without a cgMLST scheme are omitted here and appear with NA in cgmlst_summary.tsv. Research use only.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["sample", "scheme", "locus", "allele"],
+    "properties": {
+        "sample": {
+            "type": "string",
+            "description": "Isolate identifier from the samplesheet sample column."
+        },
+        "scheme": {
+            "type": "string",
+            "description": "cgMLST scheme key from assets/species_map.tsv (cgMLST1748 or enterobase_senterica)."
+        },
+        "locus": {
+            "type": "string",
+            "description": "Locus identifier from the chewBBACA schema."
+        },
+        "allele": {
+            "type": "string",
+            "description": "Allele call: integer exact match, INF-* inferred, or a chewBBACA classification code (LNF, PLOT3, NIPH, ...). NA when empty."
+        }
+    }
+}

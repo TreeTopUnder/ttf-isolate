@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "chewBBACA version: 3.3.10"
+exit 0

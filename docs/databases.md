@@ -16,7 +16,7 @@ Package a local copy (no S3 upload) with:
 nextflow run . --build_dbs --build_dbs_outdir ./refdb
 # or
 bin/build_dbs.py --outdir ./refdb --dry-run
-bin/build_dbs.py --outdir ./refdb --only kraken2,checkm2,bakta_light,amrfinderplus
+bin/build_dbs.py --outdir ./refdb --only kraken2,checkm2,bakta_light,amrfinderplus,chewbbaca_cgMLST1748,chewbbaca_enterobase_senterica
 ```
 
 Each archive is written next to an `<file>.tar.gz.md5` sidecar (`md5sum` format: `<digest>  <filename>`).
@@ -35,21 +35,20 @@ The default isolate run needs Kraken 2, Bakta, and AMRFinderPlus. CheckM2 is opt
 | Version | `k2_standard_16_GB_20261022` (Ben Langmead genome indexes, 2026-10-22) |
 | Licence | Kraken 2 is MIT. Indexed RefSeq/UniVec sequences retain NCBI licences. |
 | Refresh | Follow new Standard-16 builds on https://benlangmead.github.io/aws-indexes/k2 (typically a few times per year). Pin a dated archive; do not float `latest`. |
-| Notes | Capped ~16 GB index. Pipeline runs Kraken 2 with `--memory-mapping` so the index is not fully loaded into RAM. Routed to `--large_queue`. |
+| Notes | Capped ~16 GB index. Pipeline runs Kraken 2 with `--memory-mapping` so the index is not fully loaded into RAM. `KRAKEN2` and `UNTAR_KRAKEN2` (the ~12 GB archive unpack) are routed to `--large_queue`. UNTAR_KRAKEN2 requests 16 GB RAM and 80 GB disk. |
 
 ## CheckM2 (optional)
 
-CheckM2 is **not** part of the default database set. `--skip_checkm2` defaults to `true`, and `--checkm2_db` defaults to unset so the archive is not staged. Enable with `--skip_checkm2 false --checkm2_db <tar.gz>`. CHECKM2 runs only when both are satisfied.
+CheckM2 is **not** part of the default database set and is **not provided by TreeTopFlow**. `--skip_checkm2` defaults to `true`, and `--checkm2_db` defaults to unset so nothing is staged. Bring your own CheckM2 Diamond tar.gz if you enable it with `--skip_checkm2 false --checkm2_db <tar.gz>`. CHECKM2 runs only when both are satisfied.
 
 | | |
 |---|---|
 | Param | `--checkm2_db` (with `--skip_checkm2 false`) |
 | Default | unset (skipped) |
-| Recommended | `s3://codonyat/refdb/public/checkm2/1.1.0/checkm2-1.1.0.tar.gz` |
-| Source | https://zenodo.org/records/14897628/files/checkm2_database.tar.gz?download=1 (DOI [10.5281/zenodo.14897628](https://doi.org/10.5281/zenodo.14897628)) |
-| Version | `1.1.0` (CheckM2 Diamond uniref100.KO database packaged with the 1.1.0 release) |
+| Provided by TreeTopFlow | No. Bring your own if you enable CheckM2. |
+| Upstream source (for a local pack) | https://zenodo.org/records/14897628/files/checkm2_database.tar.gz?download=1 (DOI [10.5281/zenodo.14897628](https://doi.org/10.5281/zenodo.14897628)) |
+| Version | CheckM2 Diamond uniref100.KO, packaged with CheckM2 1.1.0 |
 | Licence | CC-BY-4.0 (Zenodo record) |
-| Refresh | When CheckM2 releases a new Diamond database on Zenodo. Current helper pins record `14897628`. |
 | Notes | The pipeline locates the `.dmnd` file inside the unpacked tree and sets `CHECKM2DB` (skips CheckM2's hardcoded checksum, which also allows the CI stub DB). All isolates in a run are collected into one CheckM2 task. Routed to `--large_queue`. When skipped, `isolate_summary.tsv` still has `checkm2_completeness` and `checkm2_contamination` as `NA`. |
 
 ## Bakta
@@ -58,9 +57,9 @@ CheckM2 is **not** part of the default database set. `--skip_checkm2` defaults t
 |---|---|
 | Params | `--bakta_db` (light, default), `--bakta_db_full` (full), `--bakta_db_type` `light` \| `full` |
 | Default light | `s3://codonyat/refdb/public/bakta/6.0/bakta-light-6.0.tar.gz` |
-| Default full | `s3://codonyat/refdb/public/bakta/6.0/bakta-full-6.0.tar.gz` |
+| Default full | unset. The full Bakta DB is not published by TreeTopFlow; bring your own if `--bakta_db_type full`. |
 | Source light | https://zenodo.org/records/14916843/files/db-light.tar.xz?download=1 |
-| Source full | https://zenodo.org/records/14916843/files/db.tar.gz?download=1 |
+| Source full | https://zenodo.org/records/14916843/files/db.tar.gz?download=1 (pack locally; not staged unless `--bakta_db_full` is set) |
 | Version | Bakta DB `6.0` (Zenodo [10.5281/zenodo.14916843](https://doi.org/10.5281/zenodo.14916843)) |
 | Licence | CC-BY-NC 4.0 (Bakta database). The Bakta software is GPL-3.0. |
 | Refresh | New Bakta DB versions are published on Zenodo with the software. Re-pack `db-light.tar.xz` as gzip (`build_dbs.py` does this) so `nf-core/untar` does not need xz. |
@@ -72,14 +71,69 @@ CheckM2 is **not** part of the default database set. `--skip_checkm2` defaults t
 |---|---|
 | Param | `--amrfinder_db` |
 | Default | `s3://codonyat/refdb/public/amrfinderplus/2026-10-29.1/amrfinderplus-2026-10-29.1.tar.gz` |
-| Source | https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/latest/ (pin a dated snapshot when packaging) |
-| Version | `2026-10-29.1` |
+| Source | https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1/ |
+| Version | `2026-10-29.1` (AMRFinderPlus database major `4.2`, matching software 4.2.7) |
 | Licence | NCBI public domain / US government work. AMRFinderPlus software is Apache-2.0. |
-| Refresh | NCBI updates this database frequently (often weekly). Re-pack a dated snapshot; do not float `latest` in production params. |
-| Notes | `--organism` is set from `assets/species_map.tsv` when the species is known. The nf-core module accepts an unpacked directory or a `.gz` archive; this pipeline always untars first. |
+| Refresh | NCBI updates this database frequently (often weekly). Re-pack the dated folder `database/<major>/<version>/`; do not float `latest/` (that listing also includes an HHS footer link that is not a database file). |
+| Notes | `--organism` is set from `assets/species_map.tsv` when the species is known. NCBI's version folder is raw (`AMR.LIB`, `AMRProt.fa`, `AMR_DNA-*.fa`, TSVs). `bin/build_dbs.py` downloads only relative files from that folder and runs `amrfinder_index` (fallback `amrfinder_update -d`) so the tar.gz ships BLAST (`AMRProt*.p*`, `AMR_DNA-*.n*`) and HMM (`AMR.LIB.h3*`) indexes. INDEX_AMRFINDER indexes an unpacked raw layout at runtime if those files are missing. The nf-core module accepts an unpacked directory or a `.gz` archive; this pipeline always untars first. |
+
+## chewBBACA cgMLST schemes
+
+chewBBACA cgMLST schemes are **not** part of the default database set and are **not published by TreeTopFlow yet**. `--cgmlst_listeria` and `--cgmlst_salmonella` default to unset so nothing is staged. Bring your own chewBBACA scheme tar.gz to enable AlleleCall. When a scheme param is unset, that species is skipped (warning in the log) and typing TSV cgMLST columns are `NA`. `--skip_cgmlst` skips AlleleCall even when schemes are set.
+
+Intended S3 layout once published:
+
+```
+s3://codonyat/refdb/public/chewbbaca/<scheme>/<version>/<file>.tar.gz
+```
+
+Package locally (does **not** upload to S3):
+
+```bash
+bin/build_dbs.py --outdir ./refdb --dry-run --only chewbbaca_cgMLST1748,chewbbaca_enterobase_senterica
+```
+
+`build_dbs.py` tries Chewie-NS (`https://chewbbaca.online/api/NS/api/`) then `chewie DownloadSchema`. If both fail it exits with PrepExternalSchema instructions. The helper never writes to S3.
+
+### Listeria monocytogenes cgMLST1748 (Pasteur / Moura)
+
+| | |
+|---|---|
+| Param | `--cgmlst_listeria` |
+| Default | unset (skipped). Not published by TreeTopFlow yet; bring your own. |
+| Scheme key | `cgMLST1748` (in `assets/species_map.tsv`) |
+| Version | `moura2016` — locus set from Moura et al. 2016 (1748 loci, Institut Pasteur BIGSdb-Lm). Allele content is the snapshot packed by `build_dbs.py`. |
+| Source | Institut Pasteur BIGSdb-Lm cgMLST (https://bigsdb.pasteur.fr/listeria/). Prefer a Chewie-NS schema whose name matches `cgMLST1748`; otherwise `chewie PrepExternalSchema` on Pasteur allele FASTAs with `Listeria_monocytogenes.trn` from chewBBACA. |
+| Licence | Pasteur BIGSdb data terms; cite Moura et al. 2016 *Nat Genet* (doi:10.1038/ng.3651). chewBBACA software is GPL-3.0. |
+| Refresh | Locus set is stable. Review quarterly and re-pack when Pasteur / Chewie-NS publish a new allele dump worth pinning. Do not float `latest`. |
+| Notes | Ran only for `Listeria monocytogenes` when `--cgmlst_listeria` is set. Skip with an unset param or `--skip_cgmlst`. |
+
+### Salmonella enterica Enterobase-style cgMLST
+
+| | |
+|---|---|
+| Param | `--cgmlst_salmonella` |
+| Default | unset (skipped). Not published by TreeTopFlow yet; bring your own. |
+| Scheme key | `enterobase_senterica` |
+| Version | `cgmlst_v2` — Enterobase Salmonella cgMLST v2 (3002 loci). Allele content is the snapshot packed by `build_dbs.py`. |
+| Source | https://enterobase.warwick.ac.uk/schemes/Salmonella.cgMLSTv2/ converted with `chewie PrepExternalSchema` and `Salmonella_enterica.trn`. A Chewie-NS Salmonella enterica schema may be used if it is the Enterobase cgMLST conversion. |
+| Licence | Enterobase data policy (University of Warwick); cite Alikhan et al. / the Enterobase cgMLST publications. chewBBACA software is GPL-3.0. |
+| Refresh | Enterobase alleles update continuously. Pin a dated conversion; review quarterly. Do not float `latest`. |
+| Notes | Ran for `Salmonella enterica` and `Salmonella typhimurium` when `--cgmlst_salmonella` is set. Skip with an unset param or `--skip_cgmlst`. |
 
 ## Species map (not a sequence DB)
 
-`assets/species_map.tsv` columns: `species`, `amrfinder_organism`, `mlst_scheme`.
+`assets/species_map.tsv` columns: `species`, `amrfinder_organism`, `mlst_scheme`, `serotyper`, `cgmlst_scheme`.
 
-Used after the Kraken 2 gate to set AMRFinderPlus `--organism` and optional `mlst --scheme`. Unknown species leave both empty (mlst auto-detects the scheme; AMRFinderPlus runs without `--organism`).
+Used after the Kraken 2 gate to set AMRFinderPlus `--organism`, optional `mlst --scheme`, and which serotyper / cgMLST scheme to run. Serotyper and cgMLST scheme require an exact species match (no genus fallback). Unknown species leave those fields empty.
+
+Phase 2 typing tools:
+
+| Species | serotyper | cgmlst_scheme |
+|---|---|---|
+| Listeria monocytogenes | lissero | cgMLST1748 |
+| Salmonella enterica / typhimurium | sistr,seqsero2 | enterobase_senterica |
+| Escherichia coli | ectyper | (none) |
+| Klebsiella pneumoniae | kleborate | (none) |
+
+Enterobacter, Campylobacter, and Staphylococcus aureus stay as MLST / AMRFinderPlus-only rows. Species with no scheme pass through typing TSVs as `NA`.

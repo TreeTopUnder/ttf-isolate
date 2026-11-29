@@ -9,6 +9,7 @@ nextflow_pipeline {
 
         when {
             params {
+                // Default amrfinderplus.tar.gz is a raw NCBI layout (no BLAST/HMM indexes).
                 outdir = "$outputDir"
             }
         }
@@ -28,6 +29,8 @@ nextflow_pipeline {
             assert header.contains("checkm2_contamination")
             assert header.contains("mlst_scheme")
             assert header.contains("alleles")
+            assert header.contains("serotype")
+            assert header.contains("cgmlst_completeness")
             def body = path("$outputDir/results/isolate_summary.tsv").text
             assert body.contains("ERR022075")
             assert body.contains("SRR1966441")
@@ -39,6 +42,16 @@ nextflow_pipeline {
                 assert cols[9] == "NA"
             }
             assert path("$outputDir/results/amr.tsv").readLines()[0].contains("sample")
+            assert path("$outputDir/results/typing/serotype.tsv").exists()
+            assert path("$outputDir/results/typing/cgmlst_alleles.tsv").exists()
+            assert path("$outputDir/results/typing/cgmlst_summary.tsv").exists()
+            def serotype_header = path("$outputDir/results/typing/serotype.tsv").readLines()[0]
+            assert serotype_header.contains("sample")
+            assert serotype_header.contains("tool")
+            assert serotype_header.contains("serotype")
+            def cg_header = path("$outputDir/results/typing/cgmlst_summary.tsv").readLines()[0]
+            assert cg_header.contains("sample")
+            assert cg_header.contains("cgmlst_completeness")
         }
     }
 
@@ -64,6 +77,54 @@ nextflow_pipeline {
             def body = path("$outputDir/results/isolate_summary.tsv").text
             assert body.contains("ERR022075")
             assert body.contains("SRR1966441")
+        }
+    }
+
+    test("stub-run with pre-indexed AMRFinderPlus DB") {
+        options "-stub-run"
+
+        when {
+            params {
+                outdir = "$outputDir"
+                amrfinder_db = "${projectDir}/tests/fixtures/dbs/amrfinderplus_indexed.tar.gz"
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert path("$outputDir/results/amr.tsv").exists()
+            assert path("$outputDir/amrfinderplus/ERR022075.tsv").exists()
+            assert path("$outputDir/amrfinderplus/SRR1966441.tsv").exists()
+        }
+    }
+
+    test("stub-run with unset cgMLST schemes writes NA") {
+        options "-stub-run"
+
+        when {
+            params {
+                outdir = "$outputDir"
+                cgmlst_listeria = ""
+                cgmlst_salmonella = ""
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert path("$outputDir/results/typing/cgmlst_summary.tsv").exists()
+            assert path("$outputDir/results/typing/serotype.tsv").exists()
+            assert path("$outputDir/lissero/ERR022075.tsv").exists()
+            assert !path("$outputDir/chewbbaca").exists()
+            path("$outputDir/results/typing/cgmlst_summary.tsv").readLines().drop(1).each { line ->
+                def cols = line.split("\t", -1)
+                assert cols.size() >= 7
+                assert cols[6] == "NA"
+            }
+            path("$outputDir/results/isolate_summary.tsv").readLines().drop(1).each { line ->
+                def cols = line.split("\t", -1)
+                assert cols.size() >= 15
+                assert cols[14] == "NA"
+            }
         }
     }
 

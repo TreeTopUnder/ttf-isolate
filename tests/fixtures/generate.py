@@ -41,7 +41,7 @@ def write_stub(name: str, body: str) -> None:
     STUB_BIN.mkdir(parents=True, exist_ok=True)
     path = STUB_BIN / name
     path.write_text("#!/bin/bash\n" + body.rstrip() + "\n")
-    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    path.chmod(0o755)
 
 
 def main() -> None:
@@ -72,11 +72,50 @@ def main() -> None:
             "bakta.db": b"stub",
         },
     )
+    # Raw NCBI layout: sequences/TSVs only, no BLAST/HMM indexes.
     write_tar(
         DBS / "amrfinderplus.tar.gz",
         {
             "AMRProt": b"stub",
+            "AMR.LIB": b"stub",
+            "AMRProt.fa": b">stub\nM\n",
+            "AMR_DNA-Escherichia.fa": b">stub\nATG\n",
             "version.txt": b"2026-10-29.1\n",
+        },
+    )
+    # Pre-indexed layout: BLAST protein, BLAST nucleotide, and HMMER indexes present.
+    write_tar(
+        DBS / "amrfinderplus_indexed.tar.gz",
+        {
+            "AMRProt": b"stub",
+            "AMR.LIB": b"stub",
+            "AMRProt.fa": b">stub\nM\n",
+            "AMR_DNA-Escherichia.fa": b">stub\nATG\n",
+            "AMRProt.phr": b"stub",
+            "AMRProt.pin": b"stub",
+            "AMRProt.psq": b"stub",
+            "AMR_DNA-Escherichia.nin": b"stub",
+            "AMR_DNA-Escherichia.nhr": b"stub",
+            "AMR_DNA-Escherichia.nsq": b"stub",
+            "AMR.LIB.h3m": b"stub",
+            "AMR.LIB.h3i": b"stub",
+            "AMR.LIB.h3f": b"stub",
+            "AMR.LIB.h3p": b"stub",
+            "version.txt": b"2026-10-29.1\n",
+        },
+    )
+    write_tar(
+        DBS / "chewbbaca_cgMLST1748.tar.gz",
+        {
+            "lmo0001.fasta": b">lmo0001_1\nATGAAATAA\n",
+            "short.fasta": b">lmo0001_1\nATGAAA\n",
+        },
+    )
+    write_tar(
+        DBS / "chewbbaca_enterobase_senterica.tar.gz",
+        {
+            "SE0001.fasta": b">SE0001_1\nATGAAATAA\n",
+            "short.fasta": b">SE0001_1\nATGAAA\n",
         },
     )
 
@@ -106,8 +145,35 @@ echo "4.2.7"
 exit 0
 """,
     )
+    write_stub(
+        "amrfinder_index",
+        """
+dir="${1:-.}"
+if [[ ! -d "$dir" ]]; then
+    echo "amrfinder_index: not a directory: $dir" >&2
+    exit 1
+fi
+touch "$dir/AMRProt.phr" "$dir/AMRProt.pin" "$dir/AMRProt.psq"
+if compgen -G "$dir/AMR_DNA-"*.fa > /dev/null; then
+    for fa in "$dir"/AMR_DNA-*.fa; do
+        base="${fa%.fa}"
+        touch "${base}.nin" "${base}.nhr" "${base}.nsq"
+    done
+else
+    touch "$dir/AMR_DNA-Escherichia.nin"
+fi
+touch "$dir/AMR.LIB.h3m" "$dir/AMR.LIB.h3i" "$dir/AMR.LIB.h3f" "$dir/AMR.LIB.h3p"
+exit 0
+""",
+    )
     write_stub("hamronize", 'echo "hamronize 1.1.9"\nexit 0')
     write_stub("multiqc", 'echo "multiqc, version 1.35"\nexit 0')
+    write_stub("lissero", 'echo "LisSero 0.4.9"\nexit 0')
+    write_stub("sistr", 'echo "sistr_cmd 1.1.1"\nexit 0')
+    write_stub("SeqSero2_package.py", 'echo "SeqSero2_package.py 1.2.1"\nexit 0')
+    write_stub("ectyper", 'echo "ectyper 1.0.0"\nexit 0')
+    write_stub("kleborate", 'echo "Kleborate v2.1.0"\nexit 0')
+    write_stub("chewie", 'echo "chewBBACA version: 3.3.10"\nexit 0')
     print(f"Wrote fixtures under {FIXTURES} and {STUB_BIN}")
 
 
