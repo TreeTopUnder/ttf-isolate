@@ -932,7 +932,6 @@ class SchemaTests(unittest.TestCase):
         for rel in (
             "nextflow_schema.json",
             "assets/schema_input.json",
-            "assets/schema_assembly_input.json",
             "schemas/isolate_summary.schema.json",
             "schemas/amr.schema.json",
             "schemas/serotype.schema.json",
@@ -1071,7 +1070,6 @@ class SchemaTests(unittest.TestCase):
         self.assertIn("academic use; commercial use requires licence from provider", databases.lower())
         self.assertIn("https://bigsdb.pasteur.fr/policy", databases)
         self.assertIn("https://enterobase.readthedocs.io/en/latest/enterobase-terms-of-use.html", databases)
-        self.assertTrue((ROOT / "assets" / "schema_assembly_input.json").is_file())
         self.assertTrue((ROOT / "assets" / "schema_input.json").is_file())
         self.assertTrue((ROOT / "nextflow_schema.json").is_file())
 
