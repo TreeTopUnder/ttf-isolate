@@ -1,0 +1,215 @@
+include { FASTP } from '../modules/nf-core/fastp/main'
+include { SHOVILL } from '../modules/nf-core/shovill/main'
+include { QUAST } from '../modules/nf-core/quast/main'
+include { CHECKM2_PREDICT as CHECKM2 } from '../modules/nf-core/checkm2/predict/main'
+include { KRAKEN2_KRAKEN2 as KRAKEN2 } from '../modules/nf-core/kraken2/kraken2/main'
+include { BAKTA_BAKTA as BAKTA } from '../modules/nf-core/bakta/bakta/main'
+include { MLST } from '../modules/nf-core/mlst/main'
+include { AMRFINDERPLUS_RUN } from '../modules/nf-core/amrfinderplus/run/main'
+include { HAMRONIZATION_AMRFINDERPLUS } from '../modules/nf-core/hamronization/amrfinderplus/main'
+include { HAMRONIZATION_SUMMARIZE } from '../modules/nf-core/hamronization/summarize/main'
+include { MULTIQC } from '../modules/nf-core/multiqc/main'
+include { UNTAR as UNTAR_KRAKEN2 } from '../modules/nf-core/untar/main'
+include { UNTAR as UNTAR_CHECKM2 } from '../modules/nf-core/untar/main'
+include { UNTAR as UNTAR_BAKTA } from '../modules/nf-core/untar/main'
+include { UNTAR as UNTAR_AMRFINDER } from '../modules/nf-core/untar/main'
+include { STAGE_ASSEMBLY } from '../modules/local/stage_assembly/main'
+include { PARSE_KRAKEN2 } from '../modules/local/parse_kraken2/main'
+include { COLLATE_ISOLATE_SUMMARY } from '../modules/local/collate_summary/main'
+include { AMR_ADD_SAMPLE } from '../modules/local/amr_add_sample/main'
+include { DUMP_VERSIONS } from '../modules/local/dump_versions/main'
+
+def applySpeciesRow(meta, tsv) {
+    def updated = meta instanceof Map ? new LinkedHashMap(meta) : [id: meta.toString()]
+    def lines = tsv.exists() ? tsv.text.readLines() : []
+    if (lines.size() >= 2) {
+        def headers = lines[0].split('\t', -1)
+        def values = lines[1].split('\t', -1)
+        def row = [:]
+        headers.eachWithIndex { h, i -> row[h] = i < values.size() ? values[i] : '' }
+        updated.species = row.species ?: updated.species_user ?: ''
+        updated.amrfinder_organism = row.amrfinder_organism ?: ''
+        updated.mlst_scheme = row.mlst_scheme ?: ''
+        updated.species_fraction = row.species_fraction ?: ''
+        updated.contamination_flag = row.contamination_flag ?: ''
+        updated.species_source = row.species_source ?: ''
+    }
+    return updated
+}
+
+def findDbFile(dir, suffix) {
+    if (!dir) {
+        return dir
+    }
+    def hits = []
+    def root = file(dir)
+    if (root.isFile() && root.name.endsWith(suffix)) {
+        return root
+    }
+    if (root.exists() && root.isDirectory()) {
+        root.eachFileRecurse { f ->
+            if (f.isFile() && f.name.endsWith(suffix)) {
+                hits << f
+            }
+        }
+    }
+    return hits ? hits[0] : root
+}
+
+workflow TTF_ISOLATE {
+    take:
+    ch_input
+    ch_kraken2_archive
+    ch_checkm2_archive
+    ch_bakta_archive
+    ch_amrfinder_archive
+    ch_species_map
+
+    main:
+    ch_multiqc_files = Channel.empty()
+
+    FASTP(
+        ch_input.map { meta, reads -> [meta, reads, []] },
+        false,
+        false,
+        false
+    )
+    ch_multiqc_files = ch_multiqc_files.mix(FASTP.out.json.collect { it[1] })
+
+    UNTAR_KRAKEN2(ch_kraken2_archive)
+    UNTAR_CHECKM2(ch_checkm2_archive)
+    UNTAR_BAKTA(ch_bakta_archive)
+    UNTAR_AMRFINDER(ch_amrfinder_archive)
+
+    ch_kraken_db = UNTAR_KRAKEN2.out.untar
+        .map { _meta, dir -> dir }
+        .collect()
+        .map { dirs -> dirs[0] }
+
+    ch_checkm2_db = UNTAR_CHECKM2.out.untar
+        .map { meta, dir -> [meta, findDbFile(dir, '.dmnd')] }
+
+    ch_bakta_db = UNTAR_BAKTA.out.untar
+        .map { _meta, dir -> dir }
+        .collect()
+        .map { dirs -> dirs[0] }
+
+    ch_amrfinder_db = UNTAR_AMRFINDER.out.untar
+        .map { _meta, dir -> dir }
+        .collect()
+        .map { dirs -> dirs[0] }
+
+    KRAKEN2(
+        FASTP.out.reads,
+        ch_kraken_db,
+        false,
+        false
+    )
+    ch_multiqc_files = ch_multiqc_files.mix(KRAKEN2.out.report.collect { it[1] })
+
+    PARSE_KRAKEN2(
+        KRAKEN2.out.report,
+        ch_species_map,
+        params.min_species_fraction,
+        params.max_secondary_fraction
+    )
+
+    ch_typed_meta = PARSE_KRAKEN2.out.tsv.map { meta, tsv ->
+        def typed = applySpeciesRow(meta, tsv)
+        [typed.id, typed]
+    }
+
+    SHOVILL(FASTP.out.reads)
+    STAGE_ASSEMBLY(SHOVILL.out.contigs)
+
+    ch_typed_assembly = STAGE_ASSEMBLY.out.fasta
+        .map { meta, fasta -> [meta.id, meta, fasta] }
+        .join(ch_typed_meta)
+        .map { _id, _meta, fasta, typed -> [typed, fasta] }
+
+    QUAST(
+        STAGE_ASSEMBLY.out.fasta,
+        Channel.value([[:], []]),
+        Channel.value([[:], []])
+    )
+    ch_multiqc_files = ch_multiqc_files.mix(QUAST.out.tsv.collect { it[1] })
+
+    ch_checkm2_input = STAGE_ASSEMBLY.out.fasta
+        .map { _meta, fasta -> fasta }
+        .collect()
+        .map { files -> [[id: 'all_isolates'], files] }
+
+    CHECKM2(ch_checkm2_input, ch_checkm2_db)
+
+    BAKTA(
+        ch_typed_assembly,
+        ch_bakta_db,
+        [],
+        [],
+        [],
+        []
+    )
+
+    MLST(ch_typed_assembly)
+
+    AMRFINDERPLUS_RUN(
+        ch_typed_assembly.map { meta, fasta ->
+            [meta, fasta, meta.amrfinder_organism ?: '', false]
+        },
+        ch_amrfinder_db
+    )
+
+    HAMRONIZATION_AMRFINDERPLUS(
+        AMRFINDERPLUS_RUN.out.report,
+        'tsv',
+        AMRFINDERPLUS_RUN.out.tool_version,
+        AMRFINDERPLUS_RUN.out.db_version
+    )
+
+    ch_hamr_reports = HAMRONIZATION_AMRFINDERPLUS.out.tsv
+        .map { _meta, tsv -> tsv }
+        .collect()
+
+    HAMRONIZATION_SUMMARIZE(ch_hamr_reports, 'tsv')
+    AMR_ADD_SAMPLE(HAMRONIZATION_SUMMARIZE.out.tsv)
+
+    COLLATE_ISOLATE_SUMMARY(
+        PARSE_KRAKEN2.out.tsv.map { _meta, tsv -> tsv }.collect(),
+        QUAST.out.tsv.map { _meta, tsv -> tsv }.collect(),
+        CHECKM2.out.checkm2_tsv.map { _meta, tsv -> tsv }.collect().map { files -> files[0] },
+        MLST.out.tsv.map { _meta, tsv -> tsv }.collect()
+    )
+
+    ch_topic_versions = channel.topic('versions')
+        .map { proc, tool, ver -> "${proc}\t${tool}\t${ver}" }
+        .unique()
+        .collect()
+
+    DUMP_VERSIONS(
+        ch_topic_versions,
+        workflow.manifest.name,
+        workflow.manifest.version,
+        workflow.nextflow.version
+    )
+
+    ch_multiqc_files = ch_multiqc_files.mix(DUMP_VERSIONS.out.yml)
+
+    MULTIQC(
+        ch_multiqc_files
+            .collect()
+            .map { files ->
+                [
+                    [id: 'multiqc'],
+                    files,
+                    file("${projectDir}/assets/multiqc_config.yml"),
+                    [],
+                    [],
+                    []
+                ]
+            }
+    )
+
+    emit:
+    summary = COLLATE_ISOLATE_SUMMARY.out.tsv
+    amr     = AMR_ADD_SAMPLE.out.tsv
+}

@@ -1,0 +1,72 @@
+{
+  "name": "ttf-isolate",
+  "homePage": "https://github.com/TreeTopUnder/ttf-isolate",
+  "repos": {
+    "https://github.com/nf-core/modules.git": {
+      "modules": {
+        "nf-core": {
+          "amrfinderplus/run": {
+            "branch": "master",
+            "git_sha": "86a1000afbd6b209b7f72715622cad326964b96d",
+            "installed_by": ["modules"]
+          },
+          "bakta/bakta": {
+            "branch": "master",
+            "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
+            "installed_by": ["modules"]
+          },
+          "checkm2/predict": {
+            "branch": "master",
+            "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
+            "installed_by": ["modules"]
+          },
+          "fastp": {
+            "branch": "master",
+            "git_sha": "697192edd1bd7a330a5edbc4eb2f0f69ecfbb6ce",
+            "installed_by": ["modules"]
+          },
+          "hamronization/amrfinderplus": {
+            "branch": "master",
+            "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
+            "installed_by": ["modules"]
+          },
+          "hamronization/summarize": {
+            "branch": "master",
+            "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
+            "installed_by": ["modules"]
+          },
+          "kraken2/kraken2": {
+            "branch": "master",
+            "git_sha": "330756ea968211d5ac57569a1701c3ff1ffd298e",
+            "installed_by": ["modules"]
+          },
+          "mlst": {
+            "branch": "master",
+            "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
+            "installed_by": ["modules"]
+          },
+          "multiqc": {
+            "branch": "master",
+            "git_sha": "868791e991feaaeff234b79f7910b6b442627529",
+            "installed_by": ["modules"]
+          },
+          "quast": {
+            "branch": "master",
+            "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
+            "installed_by": ["modules"]
+          },
+          "shovill": {
+            "branch": "master",
+            "git_sha": "8ff6e435c475d35be6a34d303232fce27ea7f3c5",
+            "installed_by": ["modules"]
+          },
+          "untar": {
+            "branch": "master",
+            "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
+            "installed_by": ["modules"]
+          }
+        }
+      }
+    }
+  }
+}

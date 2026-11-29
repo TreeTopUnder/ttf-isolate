@@ -1,0 +1,52 @@
+nextflow_pipeline {
+
+    name "Test ttf-isolate stub-run"
+    script "../main.nf"
+    profile "test"
+
+    test("stub-run produces isolate_summary and amr tables") {
+        options "-stub-run"
+
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert path("$outputDir/results/isolate_summary.tsv").exists()
+            assert path("$outputDir/results/amr.tsv").exists()
+            assert path("$outputDir/pipeline_info/software_versions.yml").exists()
+            assert path("$outputDir/multiqc/multiqc_report.html").exists()
+            def header = path("$outputDir/results/isolate_summary.tsv").readLines()[0]
+            assert header.contains("sample")
+            assert header.contains("species_fraction")
+            assert header.contains("contamination_flag")
+            assert header.contains("n_contigs")
+            assert header.contains("checkm2_completeness")
+            assert header.contains("mlst_scheme")
+            assert header.contains("alleles")
+            def body = path("$outputDir/results/isolate_summary.tsv").text
+            assert body.contains("ERR022075")
+            assert body.contains("SRR1966441")
+            assert path("$outputDir/results/amr.tsv").readLines()[0].contains("sample")
+        }
+    }
+
+    test("build_dbs dry-run stub") {
+        options "-stub-run --build_dbs --build_dbs_outdir ${outputDir}/refdb_pack"
+
+        when {
+            params {
+                outdir = "$outputDir"
+                build_dbs = true
+                build_dbs_outdir = "$outputDir/refdb_pack"
+            }
+        }
+
+        then {
+            assert workflow.success
+        }
+    }
+}

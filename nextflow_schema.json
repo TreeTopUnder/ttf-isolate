@@ -1,0 +1,193 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/TreeTopUnder/ttf-isolate/main/nextflow_schema.json",
+    "title": "ttf-isolate pipeline parameters",
+    "description": "Bacterial isolate whole-genome sequencing (Illumina paired-end) for TreeTopFlow. Research use only. Not for clinical or diagnostic use.",
+    "type": "object",
+    "$defs": {
+        "input_output_options": {
+            "title": "Input/output options",
+            "type": "object",
+            "fa_icon": "fas fa-terminal",
+            "description": "Define where the pipeline should find input data and save output files.",
+            "required": ["input", "outdir"],
+            "properties": {
+                "input": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "mimetype": "text/csv",
+                    "schema": "assets/schema_input.json",
+                    "description": "Path to comma-separated samplesheet with columns sample,fastq_1,fastq_2,species. species may be empty for Kraken2 auto-detection.",
+                    "help_text": "The samplesheet must have a header row. Illumina paired-end is required. Leave species blank to take the species from Kraken2.",
+                    "fa_icon": "fas fa-file-csv"
+                },
+                "outdir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "The output directory where results will be saved. You can use an S3 path with the awsbatch profile.",
+                    "fa_icon": "fas fa-folder-open"
+                }
+            }
+        },
+        "reference_options": {
+            "title": "Reference databases",
+            "type": "object",
+            "fa_icon": "fas fa-database",
+            "description": "Versioned tar.gz databases on S3. The pipeline unpacks each archive with nf-core/untar. See docs/databases.md.",
+            "properties": {
+                "amrfinder_db": {
+                    "type": "string",
+                    "format": "path",
+                    "default": "s3://codonyat/refdb/public/amrfinderplus/2026-10-29.1/amrfinderplus-2026-10-29.1.tar.gz",
+                    "description": "AMRFinderPlus database tar.gz (NCBI 2026-10-29.1).",
+                    "fa_icon": "fas fa-database"
+                },
+                "bakta_db": {
+                    "type": "string",
+                    "format": "path",
+                    "default": "s3://codonyat/refdb/public/bakta/6.0/bakta-light-6.0.tar.gz",
+                    "description": "Bakta light database tar.gz (DB 6.0). Used when --bakta_db_type is light.",
+                    "fa_icon": "fas fa-database"
+                },
+                "bakta_db_full": {
+                    "type": "string",
+                    "format": "path",
+                    "default": "s3://codonyat/refdb/public/bakta/6.0/bakta-full-6.0.tar.gz",
+                    "description": "Bakta full database tar.gz (DB 6.0). Used when --bakta_db_type is full.",
+                    "fa_icon": "fas fa-database"
+                },
+                "bakta_db_type": {
+                    "type": "string",
+                    "default": "light",
+                    "enum": ["light", "full"],
+                    "description": "Select the Bakta light or full database.",
+                    "fa_icon": "fas fa-toggle-on"
+                },
+                "checkm2_db": {
+                    "type": "string",
+                    "format": "path",
+                    "default": "s3://codonyat/refdb/public/checkm2/1.1.0/checkm2-1.1.0.tar.gz",
+                    "description": "CheckM2 Diamond database tar.gz (1.1.0 / Zenodo 14897628).",
+                    "fa_icon": "fas fa-database"
+                },
+                "kraken2_db": {
+                    "type": "string",
+                    "format": "path",
+                    "default": "s3://codonyat/refdb/public/kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz",
+                    "description": "Kraken2 Standard-16 tar.gz (k2_standard_16_GB_20261022). Run with --memory-mapping.",
+                    "fa_icon": "fas fa-database"
+                },
+                "species_map": {
+                    "type": "string",
+                    "format": "file-path",
+                    "default": "${projectDir}/assets/species_map.tsv",
+                    "description": "TSV mapping species to AMRFinderPlus --organism and mlst scheme.",
+                    "fa_icon": "fas fa-table"
+                }
+            }
+        },
+        "analysis_options": {
+            "title": "Analysis options",
+            "type": "object",
+            "fa_icon": "fas fa-sliders-h",
+            "description": "QC, species/contamination gates, and batching.",
+            "properties": {
+                "min_read_len": {
+                    "type": "integer",
+                    "default": 50,
+                    "minimum": 1,
+                    "description": "fastp --length_required minimum read length after trimming.",
+                    "fa_icon": "fas fa-ruler-horizontal"
+                },
+                "min_species_fraction": {
+                    "type": "number",
+                    "default": 0.9,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Kraken2 top-species fraction below this sets contamination_flag=true.",
+                    "fa_icon": "fas fa-percentage"
+                },
+                "max_secondary_fraction": {
+                    "type": "number",
+                    "default": 0.1,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Kraken2 secondary-species fraction above this sets contamination_flag=true.",
+                    "fa_icon": "fas fa-percentage"
+                },
+                "db_batch_size": {
+                    "type": "integer",
+                    "default": 20,
+                    "minimum": 1,
+                    "description": "Maximum isolates per batched CheckM2 task. The MVP collects the full cohort into one CheckM2 task (Kraken2 and Bakta stay per-sample because the nf-core CLIs take one genome).",
+                    "fa_icon": "fas fa-layer-group"
+                }
+            }
+        },
+        "build_dbs_options": {
+            "title": "Database packaging helper",
+            "type": "object",
+            "fa_icon": "fas fa-box",
+            "description": "Optional entry workflow that downloads upstream databases and writes local tar.gz + md5 files. Does not upload to S3.",
+            "properties": {
+                "build_dbs": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Run the database packaging helper instead of the isolate workflow.",
+                    "fa_icon": "fas fa-database"
+                },
+                "build_dbs_outdir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "Local output root for packaged tar.gz files. Must not be an s3:// path.",
+                    "fa_icon": "fas fa-folder"
+                },
+                "build_dbs_only": {
+                    "type": "string",
+                    "description": "Optional comma-separated subset: kraken2,checkm2,bakta_light,bakta_full,amrfinderplus.",
+                    "fa_icon": "fas fa-filter"
+                }
+            }
+        },
+        "aws_options": {
+            "title": "AWS Batch",
+            "type": "object",
+            "fa_icon": "fab fa-aws",
+            "description": "Optional CLI overrides. TreeTopFlow controllers pass queue/region via -c and should omit these unless overriding.",
+            "properties": {
+                "aws_queue": {
+                    "type": "string",
+                    "default": null,
+                    "description": "Default AWS Batch queue. Leave unset when the worker -c file sets process.queue.",
+                    "fa_icon": "fas fa-list"
+                },
+                "large_queue": {
+                    "type": "string",
+                    "default": "codonyat-queue-large",
+                    "description": "AWS Batch queue for BAKTA, CHECKM2, and KRAKEN2 (withName routing in the awsbatch profile).",
+                    "fa_icon": "fas fa-server"
+                },
+                "aws_region": {
+                    "type": "string",
+                    "default": null,
+                    "description": "Optional AWS region override.",
+                    "fa_icon": "fas fa-globe"
+                },
+                "aws_cli_path": {
+                    "type": "string",
+                    "default": null,
+                    "description": "Optional AWS CLI path override for the Batch executor.",
+                    "fa_icon": "fas fa-terminal"
+                }
+            }
+        }
+    },
+    "allOf": [
+        { "$ref": "#/$defs/input_output_options" },
+        { "$ref": "#/$defs/reference_options" },
+        { "$ref": "#/$defs/analysis_options" },
+        { "$ref": "#/$defs/build_dbs_options" },
+        { "$ref": "#/$defs/aws_options" }
+    ]
+}

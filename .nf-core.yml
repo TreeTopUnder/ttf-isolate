@@ -1,0 +1,7 @@
+repository_type: pipeline
+nf_core_version: 4.2.2
+lint:
+  files_unchanged: false
+  files_exist: false
+  nextflow_config: false
+  pipeline_todos: false

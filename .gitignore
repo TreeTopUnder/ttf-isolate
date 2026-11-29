@@ -1,0 +1,16 @@
+.nextflow*
+work/
+results*/
+*.html.bak
+.DS_Store
+*.pyc
+__pycache__/
+.ttf_stub_bin/
+.pytest_cache/
+.nf-test/
+.nf-test.log
+nf-test.log
+nextflow
+nf-test
+*.nf-test.trace
+trace*.txt

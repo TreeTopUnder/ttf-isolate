@@ -1,0 +1,35 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/TreeTopUnder/ttf-isolate/main/assets/schema_input.json",
+    "title": "ttf-isolate pipeline - params.input schema",
+    "description": "Schema for the samplesheet provided with --input. Research use only. Illumina paired-end isolates.",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "sample": {
+                "type": ["string", "integer"],
+                "pattern": "^[^\\s]+$",
+                "errorMessage": "Sample name must be provided and cannot contain spaces",
+                "meta": ["id"]
+            },
+            "fastq_1": {
+                "type": "string",
+                "format": "file-path",
+                "pattern": "^\\S+\\.f(ast)?q\\.gz$",
+                "errorMessage": "Gzipped FastQ file for reads 1 must be provided, cannot contain spaces, and must have extension '.fq.gz' or '.fastq.gz'"
+            },
+            "fastq_2": {
+                "type": "string",
+                "format": "file-path",
+                "pattern": "^\\S+\\.f(ast)?q\\.gz$",
+                "errorMessage": "Gzipped FastQ file for reads 2 must be provided for Illumina paired-end isolates"
+            },
+            "species": {
+                "type": ["string", "null"],
+                "description": "Optional species name (e.g. Listeria monocytogenes). When empty, Kraken2 auto-detection is used."
+            }
+        },
+        "required": ["sample", "fastq_1", "fastq_2"]
+    }
+}

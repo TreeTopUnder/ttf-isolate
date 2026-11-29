@@ -1,0 +1,3 @@
+sample,fastq_1,fastq_2,species
+ERR022075,tests/fixtures/reads/ERR022075_1.fastq.gz,tests/fixtures/reads/ERR022075_2.fastq.gz,Listeria monocytogenes
+SRR1966441,tests/fixtures/reads/SRR1966441_1.fastq.gz,tests/fixtures/reads/SRR1966441_2.fastq.gz,
