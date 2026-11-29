@@ -1,2 +1,160 @@
 # ttf-isolate
-TreeTopFlow bacterial isolate WGS pipeline (Nextflow)
+
+Bacterial isolate whole-genome sequencing (Illumina paired-end) — a lean Nextflow DSL2 pipeline for TreeTopFlow.
+
+**Research use only. Not for clinical or diagnostic use.**
+
+Version `0.1.0` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, CheckM2, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, and MultiQC.
+
+## Inputs
+
+`--input` samplesheet CSV (required):
+
+```csv
+sample,fastq_1,fastq_2,species
+ERR022075,/path/to/ERR022075_1.fastq.gz,/path/to/ERR022075_2.fastq.gz,Listeria monocytogenes
+SRR1966441,/path/to/SRR1966441_1.fastq.gz,/path/to/SRR1966441_2.fastq.gz,
+```
+
+- Illumina paired-end is required (`fastq_1` and `fastq_2`)
+- `species` is optional. When empty, Kraken 2 supplies the species used for AMRFinderPlus `--organism` and mlst `--scheme` via `assets/species_map.tsv`
+- Paths may be absolute or relative to the launch directory / pipeline root
+- Public ENA URLs for the documented test isolates: `assets/samplesheet.public.csv` (do not commit reads)
+
+## Parameters
+
+| Parameter | Default | Description |
+|---|---|---|
+| `--input` | required | Samplesheet CSV |
+| `--outdir` | required | Output directory (local or `s3://`) |
+| `--amrfinder_db` | `s3://codonyat/refdb/public/amrfinderplus/2026-10-29.1/amrfinderplus-2026-10-29.1.tar.gz` | AMRFinderPlus DB tar.gz |
+| `--bakta_db` | `s3://codonyat/refdb/public/bakta/6.0/bakta-light-6.0.tar.gz` | Bakta light DB tar.gz |
+| `--bakta_db_full` | `s3://codonyat/refdb/public/bakta/6.0/bakta-full-6.0.tar.gz` | Bakta full DB tar.gz |
+| `--bakta_db_type` | `light` | `light` or `full` |
+| `--checkm2_db` | `s3://codonyat/refdb/public/checkm2/1.1.0/checkm2-1.1.0.tar.gz` | CheckM2 DB tar.gz |
+| `--kraken2_db` | `s3://codonyat/refdb/public/kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz` | Kraken 2 Standard-16 tar.gz |
+| `--species_map` | `assets/species_map.tsv` | species → AMRFinder organism, mlst scheme |
+| `--min_read_len` | `50` | fastp `--length_required` |
+| `--min_species_fraction` | `0.90` | Kraken 2 top-species fraction gate |
+| `--max_secondary_fraction` | `0.10` | Kraken 2 secondary-species fraction gate |
+| `--db_batch_size` | `20` | Documented CheckM2 batch hint (MVP collects the full cohort into one CheckM2 task) |
+| `--large_queue` | `codonyat-queue-large` | AWS Batch queue for BAKTA, CHECKM2, KRAKEN2 |
+| `--build_dbs` | `false` | Package databases locally instead of running isolates |
+| `--build_dbs_outdir` | | Local directory for packaged tar.gz + md5 (not `s3://`) |
+| `--build_dbs_only` | | Optional subset: `kraken2,checkm2,bakta_light,bakta_full,amrfinderplus` |
+
+Database params must be **tar.gz archives**. The pipeline unpacks them. See [docs/databases.md](docs/databases.md) for source URLs, versions, licences, and refresh cadence.
+
+## Outputs
+
+```
+outdir/
+  results/isolate_summary.tsv
+  results/amr.tsv
+  fastp/*.fastp.json
+  fastp/*.fastp.html
+  shovill/<sample>/contigs.fa
+  quast/<sample>.tsv
+  checkm2/all_isolates_checkm2_report.tsv
+  kraken2/<sample>.kraken2.report.txt
+  kraken2/<sample>.species.tsv
+  bakta/<sample>/
+  mlst/<sample>.tsv
+  amrfinderplus/<sample>.tsv
+  hamronization/<sample>.tsv
+  multiqc/multiqc_report.html
+  multiqc/multiqc_data/
+  pipeline_info/software_versions.yml
+```
+
+`results/isolate_summary.tsv` is one tidy row per isolate:
+
+`sample`, `species`, `species_fraction`, `contamination_flag`, `n_contigs`, `total_length`, `n50`, `gc`, `checkm2_completeness`, `checkm2_contamination`, `mlst_scheme`, `st`, `alleles`
+
+`results/amr.tsv` is the hAMRonization combined TSV with a leading `sample` column.
+
+Column types and units: [schemas/isolate_summary.schema.json](schemas/isolate_summary.schema.json), [schemas/amr.schema.json](schemas/amr.schema.json).
+
+Contamination is flagged when the Kraken 2 top-species fraction is below `--min_species_fraction`, a secondary species exceeds `--max_secondary_fraction`, or a user-supplied species disagrees with Kraken 2.
+
+## Database layout
+
+```
+s3://codonyat/refdb/public/<db>/<version>/<file>.tar.gz
+```
+
+| DB | Version | Default object |
+|---|---|---|
+| Kraken 2 Standard-16 | `k2_standard_16_GB_20261022` | `kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz` |
+| CheckM2 | `1.1.0` | `checkm2/1.1.0/checkm2-1.1.0.tar.gz` |
+| Bakta light / full | `6.0` | `bakta/6.0/bakta-light-6.0.tar.gz` / `bakta-full-6.0.tar.gz` |
+| AMRFinderPlus | `2026-10-29.1` | `amrfinderplus/2026-10-29.1/amrfinderplus-2026-10-29.1.tar.gz` |
+
+Pack locally (does **not** write to S3):
+
+```bash
+bin/build_dbs.py --outdir ./refdb --dry-run
+nextflow run . --build_dbs --build_dbs_outdir ./refdb --build_dbs_only bakta_light
+```
+
+## Run
+
+```bash
+nextflow run . \
+  --input samplesheet.csv \
+  --outdir results \
+  -profile docker
+```
+
+AWS Batch (TreeTopFlow controllers pass the worker config with `-c`; do not require `--aws_queue`):
+
+```bash
+nextflow run . \
+  -profile awsbatch \
+  -c /path/to/worker/awsbatch.config \
+  -work-dir s3://bucket/work \
+  --input samplesheet.csv \
+  --outdir s3://bucket/results
+```
+
+`BAKTA`, `CHECKM2`, and `KRAKEN2` are routed to `--large_queue` (default `codonyat-queue-large`) via `withName` in the awsbatch profile. Everything else uses the default queue from the worker `-c` file.
+
+Optional CLI overrides (`--aws_queue`, `--aws_region`, `--aws_cli_path`) apply only when set.
+
+Stub-run (DAG compile, no containers, tiny fixture DBs):
+
+```bash
+nextflow run . -profile test -stub-run --outdir results_stub
+```
+
+Helper-script tests and nf-test:
+
+```bash
+python tests/test_scripts.py
+nf-test test tests/pipeline.nf.test --profile test
+```
+
+## Modules
+
+Standard `nf-core/modules` (see `modules.json`):
+
+- `nf-core/fastp`
+- `nf-core/shovill`
+- `nf-core/quast`
+- `nf-core/checkm2/predict` (aliased `CHECKM2`; all isolates collected into one task)
+- `nf-core/kraken2/kraken2` (aliased `KRAKEN2`; `--memory-mapping`)
+- `nf-core/bakta/bakta` (aliased `BAKTA`)
+- `nf-core/mlst`
+- `nf-core/amrfinderplus/run`
+- `nf-core/hamronization/amrfinderplus`
+- `nf-core/hamronization/summarize`
+- `nf-core/multiqc`
+- `nf-core/untar`
+
+Local helpers: `STAGE_ASSEMBLY`, `PARSE_KRAKEN2`, `COLLATE_ISOLATE_SUMMARY`, `AMR_ADD_SAMPLE`, `DUMP_VERSIONS`, `BUILD_DBS`.
+
+Kraken 2 and Bakta stay per-sample because the nf-core CLIs take one isolate. CheckM2 natively accepts multiple FASTA files; those are collected so the Diamond DB is staged once per run.
+
+## License
+
+MIT. nf-core modules retain their upstream MIT license. fastp, Shovill, QUAST, CheckM2, Kraken 2, Bakta, mlst, AMRFinderPlus, hAMRonization, and MultiQC retain their respective licenses. Database licences are listed in [docs/databases.md](docs/databases.md).

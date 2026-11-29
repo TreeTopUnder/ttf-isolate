@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "bakta 1.11.4"
+exit 0

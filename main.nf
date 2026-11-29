@@ -1,0 +1,144 @@
+#!/usr/bin/env nextflow
+
+nextflow.enable.dsl = 2
+
+include { TTF_ISOLATE } from './workflows/isolate'
+include { TTF_BUILD_DBS } from './workflows/build_dbs'
+
+def helpMessage() {
+    log.info(
+        """
+        ttf-isolate ${workflow.manifest.version}
+        Bacterial isolate whole-genome sequencing (Illumina paired-end) for TreeTopFlow
+
+        Research use only. Not for clinical or diagnostic use.
+
+        Required:
+          --input             Samplesheet CSV with columns sample,fastq_1,fastq_2,species
+          --outdir            Output directory
+
+        Databases (versioned tar.gz; unpacked by the pipeline):
+          --amrfinder_db      AMRFinderPlus DB tar.gz
+          --bakta_db          Bakta light DB tar.gz (default)
+          --bakta_db_full     Bakta full DB tar.gz
+          --bakta_db_type     light | full (default: light)
+          --checkm2_db        CheckM2 DB tar.gz
+          --kraken2_db        Kraken2 Standard-16 tar.gz
+
+        Species / contamination:
+          --species_map       TSV mapping species -> amrfinder organism, mlst scheme
+          --min_species_fraction     Kraken2 top-species fraction gate (default: 0.90)
+          --max_secondary_fraction   Secondary species fraction gate (default: 0.10)
+
+        Optional:
+          --build_dbs         Run the DB packaging helper instead of the isolate workflow
+          --build_dbs_outdir  Local directory for packaged tar.gz + md5 sidecars
+          --build_dbs_only    Comma-separated subset of kraken2,checkm2,bakta_light,bakta_full,amrfinderplus
+        """.stripIndent()
+    )
+}
+
+def asRefFile(path) {
+    def value = RefPaths.normalize(path)
+    if (!value) {
+        return null
+    }
+    return file(value)
+}
+
+def resolveInputPath(raw) {
+    if (raw == null) {
+        return null
+    }
+    def value = raw.toString().trim()
+    if (!value) {
+        return null
+    }
+    def candidate = file(value)
+    if (candidate.exists()) {
+        return candidate
+    }
+    def fromProject = file("${workflow.projectDir}/${value}")
+    if (fromProject.exists()) {
+        return fromProject
+    }
+    return candidate
+}
+
+def createFastqChannel(LinkedHashMap row) {
+    def meta = [:]
+    meta.id = row.sample?.toString()?.trim()
+    if (!meta.id) {
+        error "Samplesheet rows must include a non-empty 'sample' value"
+    }
+
+    def fastq_1 = resolveInputPath(row.fastq_1)
+    if (!fastq_1) {
+        error "Sample ${meta.id} is missing fastq_1"
+    }
+    def fastq_2 = resolveInputPath(row.containsKey('fastq_2') ? row.fastq_2 : null)
+    if (!fastq_2) {
+        error "Sample ${meta.id} is missing fastq_2 (Illumina paired-end is required)"
+    }
+    meta.single_end = false
+    meta.species_user = row.containsKey('species') ? row.species?.toString()?.trim() : ''
+    if (!meta.species_user) {
+        meta.species_user = ''
+    }
+    return [meta, [fastq_1, fastq_2]]
+}
+
+workflow {
+    workflow.onComplete = {
+        log.info(workflow.success ? "ttf-isolate completed successfully (research use only)" : "ttf-isolate failed")
+    }
+
+    if (params.help) {
+        helpMessage()
+    }
+    else if (params.build_dbs) {
+        if (!params.build_dbs_outdir) {
+            error "Missing required parameter --build_dbs_outdir (local path; will not write to S3)"
+        }
+        if (params.build_dbs_outdir.toString().startsWith('s3://')) {
+            error "--build_dbs_outdir must be a local path. This helper does not upload to S3."
+        }
+        TTF_BUILD_DBS()
+    }
+    else {
+        if (!params.input) {
+            error "Missing required parameter --input (samplesheet CSV)"
+        }
+        if (!params.outdir) {
+            error "Missing required parameter --outdir"
+        }
+        if (!(params.bakta_db_type in ['light', 'full'])) {
+            error "Parameter --bakta_db_type must be one of: light, full"
+        }
+        ['amrfinder_db', 'checkm2_db', 'kraken2_db'].each { key ->
+            if (!params.get(key)) {
+                error "Missing required parameter --${key}"
+            }
+        }
+        def bakta_db_path = params.bakta_db_type == 'full' ? params.bakta_db_full : params.bakta_db
+        if (!bakta_db_path) {
+            error "Missing Bakta database for --bakta_db_type ${params.bakta_db_type}"
+        }
+
+        ch_input = Channel
+            .fromPath(params.input, checkIfExists: true)
+            .splitCsv(header: true)
+            .map { row -> createFastqChannel(row) }
+
+        ch_species_map = Channel.value(file(params.species_map, checkIfExists: true))
+
+        TTF_ISOLATE(
+            ch_input,
+            Channel.of([[id: 'kraken2_db'], asRefFile(params.kraken2_db)]),
+            Channel.of([[id: 'checkm2_db'], asRefFile(params.checkm2_db)]),
+            Channel.of([[id: 'bakta_db'], asRefFile(bakta_db_path)]),
+            Channel.of([[id: 'amrfinder_db'], asRefFile(params.amrfinder_db)]),
+            ch_species_map
+        )
+    }
+}

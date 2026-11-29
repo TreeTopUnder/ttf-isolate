@@ -1,0 +1,2 @@
+sample,fastq_1,fastq_2,species
+SAMPLE_PE,/path/to/SAMPLE_PE_R1.fastq.gz,/path/to/SAMPLE_PE_R2.fastq.gz,Listeria monocytogenes

@@ -1,0 +1,106 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/TreeTopUnder/ttf-isolate/main/schemas/amr.schema.json",
+    "title": "ttf-isolate amr.tsv",
+    "description": "hAMRonization combined TSV plus a leading sample column. One row per detected AMR determinant. Empty files contain only the sample and input_file_name headers. Research use only.",
+    "type": "object",
+    "additionalProperties": true,
+    "required": ["sample"],
+    "properties": {
+        "sample": {
+            "type": "string",
+            "description": "Isolate identifier. Copied from hAMRonization input_file_name (the Nextflow sample id) when sample is not already present."
+        },
+        "input_file_name": {
+            "type": "string",
+            "description": "hAMRonization input file name; matches the isolate sample id."
+        },
+        "gene_symbol": {
+            "type": "string",
+            "description": "Reported gene symbol (e.g. blaTEM)."
+        },
+        "gene_name": {
+            "type": "string",
+            "description": "Reported gene name."
+        },
+        "reference_database_id": {
+            "type": "string",
+            "description": "AMR reference database identifier (amrfinderplus)."
+        },
+        "reference_database_version": {
+            "type": "string",
+            "description": "AMRFinderPlus database version (YYYY-MM-DD.N)."
+        },
+        "reference_accession": {
+            "type": "string",
+            "description": "Reference sequence accession for the hit."
+        },
+        "analysis_software_name": {
+            "type": "string",
+            "description": "Always amrfinderplus for this pipeline."
+        },
+        "analysis_software_version": {
+            "type": "string",
+            "description": "AMRFinderPlus software version."
+        },
+        "genetic_variation_type": {
+            "type": "string",
+            "description": "hAMRonization variation type (gene presence, mutation, etc.)."
+        },
+        "antimicrobial_agent": {
+            "type": "string",
+            "description": "Antimicrobial agent associated with the determinant, when reported."
+        },
+        "drug_class": {
+            "type": "string",
+            "description": "Drug class associated with the determinant, when reported."
+        },
+        "resistance_mechanism": {
+            "type": "string",
+            "description": "Resistance mechanism, when reported."
+        },
+        "coverage_percentage": {
+            "type": ["number", "string", "null"],
+            "description": "Percent coverage of the reference.",
+            "units": "percent",
+            "minimum": 0,
+            "maximum": 100
+        },
+        "coverage_depth": {
+            "type": ["number", "string", "null"],
+            "description": "Read depth over the hit when reported.",
+            "units": "x"
+        },
+        "sequence_identity": {
+            "type": ["number", "string", "null"],
+            "description": "Percent identity to the reference.",
+            "units": "percent",
+            "minimum": 0,
+            "maximum": 100
+        },
+        "input_sequence_id": {
+            "type": "string",
+            "description": "Contig or protein identifier in the isolate assembly."
+        },
+        "input_gene_start": {
+            "type": ["integer", "string", "null"],
+            "description": "Start coordinate on the input sequence (1-based when present)."
+        },
+        "input_gene_stop": {
+            "type": ["integer", "string", "null"],
+            "description": "Stop coordinate on the input sequence."
+        },
+        "reference_gene_start": {
+            "type": ["integer", "string", "null"],
+            "description": "Start coordinate on the reference gene."
+        },
+        "reference_gene_stop": {
+            "type": ["integer", "string", "null"],
+            "description": "Stop coordinate on the reference gene."
+        },
+        "strand_orientation": {
+            "type": "string",
+            "description": "Strand of the hit (+ or -) when reported."
+        }
+    }
+}

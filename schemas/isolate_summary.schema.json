@@ -1,0 +1,93 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/TreeTopUnder/ttf-isolate/main/schemas/isolate_summary.schema.json",
+    "title": "ttf-isolate isolate_summary.tsv",
+    "description": "One row per isolate. Tab-separated values with a header row. Research use only.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "sample",
+        "species",
+        "species_fraction",
+        "contamination_flag",
+        "n_contigs",
+        "total_length",
+        "n50",
+        "gc",
+        "checkm2_completeness",
+        "checkm2_contamination",
+        "mlst_scheme",
+        "st",
+        "alleles"
+    ],
+    "properties": {
+        "sample": {
+            "type": "string",
+            "description": "Isolate identifier from the samplesheet sample column."
+        },
+        "species": {
+            "type": "string",
+            "description": "Species used downstream. User-supplied samplesheet species when present, otherwise the Kraken2 top species."
+        },
+        "species_fraction": {
+            "type": ["number", "string"],
+            "description": "Kraken2 top-species fraction of all reads (report column 1 / 100). Empty when Kraken2 did not call a species.",
+            "minimum": 0,
+            "maximum": 1
+        },
+        "contamination_flag": {
+            "type": "string",
+            "enum": ["true", "false", ""],
+            "description": "true when top species fraction is below min_species_fraction, a secondary species exceeds max_secondary_fraction, or user species disagrees with Kraken2."
+        },
+        "n_contigs": {
+            "type": ["integer", "string"],
+            "description": "QUAST contig count (# contigs).",
+            "minimum": 0
+        },
+        "total_length": {
+            "type": ["integer", "string"],
+            "description": "QUAST assembly length in base pairs.",
+            "units": "bp",
+            "minimum": 0
+        },
+        "n50": {
+            "type": ["integer", "string"],
+            "description": "QUAST N50 contig length in base pairs.",
+            "units": "bp",
+            "minimum": 0
+        },
+        "gc": {
+            "type": ["number", "string"],
+            "description": "QUAST GC content as a percentage (0-100).",
+            "units": "percent",
+            "minimum": 0,
+            "maximum": 100
+        },
+        "checkm2_completeness": {
+            "type": ["number", "string"],
+            "description": "CheckM2 completeness (0-100).",
+            "units": "percent",
+            "minimum": 0,
+            "maximum": 100
+        },
+        "checkm2_contamination": {
+            "type": ["number", "string"],
+            "description": "CheckM2 contamination (percent).",
+            "units": "percent",
+            "minimum": 0
+        },
+        "mlst_scheme": {
+            "type": "string",
+            "description": "mlst scheme name (auto-detected or mapped from species via assets/species_map.tsv)."
+        },
+        "st": {
+            "type": "string",
+            "description": "Sequence type from mlst. May be '-', 'novel', or empty when untyped."
+        },
+        "alleles": {
+            "type": "string",
+            "description": "mlst allele calls joined with semicolons (gene:allele or raw mlst trailing columns)."
+        }
+    }
+}

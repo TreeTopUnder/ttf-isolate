@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  scripts:
+    name: Script unit tests and schema validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependencies
+        run: pip install jsonschema
+      - name: Run helper-script tests
+        run: python tests/test_scripts.py
+
+  stub-run:
+    name: Nextflow stub-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nf-core/setup-nextflow@v2
+        with:
+          version: "25.10.2"
+      - name: Stub-run test profile
+        run: nextflow run . -profile test -stub-run --outdir results_stub
+      - name: Confirm expected stub outputs
+        run: |
+          test -f results_stub/results/isolate_summary.tsv
+          test -f results_stub/results/amr.tsv
+          test -f results_stub/pipeline_info/software_versions.yml
+          test -f results_stub/multiqc/multiqc_report.html
+          test -d results_stub/multiqc/multiqc_data
+          test -f results_stub/fastp/ERR022075.fastp.json
+          test -f results_stub/fastp/SRR1966441.fastp.json
+          test -f results_stub/kraken2/ERR022075.kraken2.report.txt
+          test -f results_stub/kraken2/ERR022075.species.tsv
+          test -f results_stub/kraken2/SRR1966441.species.tsv
+          test -f results_stub/quast/ERR022075.tsv
+          test -f results_stub/mlst/ERR022075.tsv
+          test -f results_stub/amrfinderplus/ERR022075.tsv
+          test -f results_stub/hamronization/ERR022075.hamr.tsv
+          test -f results_stub/checkm2/all_isolates_checkm2_report.tsv
+          test -f results_stub/shovill/ERR022075/contigs.fa
+          test -f results_stub/bakta/ERR022075/ERR022075.tsv
+          head -n 1 results_stub/results/isolate_summary.tsv | grep -q $'sample\tspecies\tspecies_fraction\tcontamination_flag'
+          grep -q ERR022075 results_stub/results/isolate_summary.tsv
+          grep -q SRR1966441 results_stub/results/isolate_summary.tsv
+          head -n 1 results_stub/results/amr.tsv | grep -q sample
+
+  nf-test:
+    name: nf-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nf-core/setup-nextflow@v2
+        with:
+          version: "25.10.2"
+      - uses: nf-core/setup-nf-test@v1
+        with:
+          version: "0.9.5"
+      - name: Run pipeline nf-test
+        run: nf-test test tests/pipeline.nf.test --profile test --verbose

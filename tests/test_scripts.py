@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+"""Unit tests for ttf-isolate helper scripts and JSON schemas."""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BIN = ROOT / "bin"
+
+
+def write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+class ParseKraken2Tests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmpdir = Path(tempfile.mkdtemp(prefix="ttf-kraken-"))
+        self.addCleanup(shutil.rmtree, self.tmpdir, True)
+        self.species_map = ROOT / "assets" / "species_map.tsv"
+
+    def _run(self, report: str, sample: str = "ERR022075", user_species: str = "") -> dict[str, str]:
+        report_path = write(self.tmpdir / "report.txt", report)
+        out = self.tmpdir / f"{sample}.species.tsv"
+        subprocess.check_call(
+            [
+                sys.executable,
+                str(BIN / "parse_kraken2_report.py"),
+                "--report",
+                str(report_path),
+                "--sample",
+                sample,
+                "--user-species",
+                user_species,
+                "--species-map",
+                str(self.species_map),
+                "--min-species-fraction",
+                "0.90",
+                "--max-secondary-fraction",
+                "0.10",
+                "--output",
+                str(out),
+            ]
+        )
+        with out.open() as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual(len(rows), 1)
+        return rows[0]
+
+    def test_top_listeria_maps_organism_and_scheme(self) -> None:
+        report = (
+            "  1.00\t10\t10\tU\t0\tunclassified\n"
+            " 95.00\t950\t0\tS\t1639\tListeria monocytogenes\n"
+            "  2.00\t20\t0\tS\t28901\tSalmonella enterica\n"
+        )
+        row = self._run(report)
+        self.assertEqual(row["species"], "Listeria monocytogenes")
+        self.assertEqual(row["species_source"], "kraken2")
+        self.assertEqual(row["species_fraction"], "0.950000")
+        self.assertEqual(row["contamination_flag"], "false")
+        self.assertEqual(row["amrfinder_organism"], "Listeria_monocytogenes")
+        self.assertEqual(row["mlst_scheme"], "lmonocytogenes")
+
+    def test_low_fraction_and_secondary_flag_contamination(self) -> None:
+        mixed = (
+            " 60.00\t600\t0\tS\t1639\tListeria monocytogenes\n"
+            " 30.00\t300\t0\tS\t28901\tSalmonella enterica\n"
+        )
+        row = self._run(mixed, sample="mix")
+        self.assertEqual(row["contamination_flag"], "true")
+        self.assertEqual(row["species"], "Listeria monocytogenes")
+
+    def test_user_species_mismatch_flags_contamination(self) -> None:
+        report = " 98.00\t980\t0\tS\t28901\tSalmonella enterica\n"
+        row = self._run(report, user_species="Listeria monocytogenes")
+        self.assertEqual(row["species"], "Listeria monocytogenes")
+        self.assertEqual(row["species_source"], "user")
+        self.assertEqual(row["kraken_species"], "Salmonella enterica")
+        self.assertEqual(row["contamination_flag"], "true")
+        self.assertEqual(row["amrfinder_organism"], "Listeria_monocytogenes")
+
+    def test_empty_report_uses_user_species(self) -> None:
+        row = self._run("", user_species="Salmonella enterica")
+        self.assertEqual(row["species"], "Salmonella enterica")
+        self.assertEqual(row["species_source"], "user")
+        self.assertEqual(row["species_fraction"], "")
+        self.assertEqual(row["amrfinder_organism"], "Salmonella")
+        self.assertEqual(row["mlst_scheme"], "senterica")
+        self.assertEqual(row["contamination_flag"], "true")
+
+
+class CollateSummaryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmpdir = Path(tempfile.mkdtemp(prefix="ttf-collate-"))
+        self.addCleanup(shutil.rmtree, self.tmpdir, True)
+
+    def test_joins_species_quast_checkm2_mlst(self) -> None:
+        species = write(
+            self.tmpdir / "species" / "ERR022075.species.tsv",
+            "sample\tspecies\tspecies_fraction\tcontamination_flag\tmlst_scheme\n"
+            "ERR022075\tListeria monocytogenes\t0.950000\tfalse\tlmonocytogenes\n",
+        )
+        quast = write(
+            self.tmpdir / "quast" / "ERR022075.tsv",
+            "Assembly\tERR022075\n"
+            "# contigs\t12\n"
+            "Total length\t2900000\n"
+            "N50\t500000\n"
+            "GC (%)\t38.00\n",
+        )
+        checkm2 = write(
+            self.tmpdir / "all_isolates_checkm2_report.tsv",
+            "Name\tCompleteness\tContamination\n"
+            "ERR022075\t99.1\t0.4\n",
+        )
+        mlst = write(
+            self.tmpdir / "mlst" / "ERR022075.tsv",
+            "ERR022075.fa\tlmonocytogenes\t1\tabcZ(1)\tbglA(1)\n",
+        )
+        out = self.tmpdir / "isolate_summary.tsv"
+        subprocess.check_call(
+            [
+                sys.executable,
+                str(BIN / "collate_isolate_summary.py"),
+                "--species",
+                str(species),
+                "--quast",
+                str(quast),
+                "--checkm2",
+                str(checkm2),
+                "--mlst",
+                str(mlst),
+                "--output",
+                str(out),
+            ]
+        )
+        with out.open() as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row["sample"], "ERR022075")
+        self.assertEqual(row["species"], "Listeria monocytogenes")
+        self.assertEqual(row["n_contigs"], "12")
+        self.assertEqual(row["total_length"], "2900000")
+        self.assertEqual(row["n50"], "500000")
+        self.assertEqual(row["gc"], "38.00")
+        self.assertEqual(row["checkm2_completeness"], "99.1")
+        self.assertEqual(row["checkm2_contamination"], "0.4")
+        self.assertEqual(row["mlst_scheme"], "lmonocytogenes")
+        self.assertEqual(row["st"], "1")
+        self.assertIn("abcZ(1)", row["alleles"])
+
+
+class AddSampleTests(unittest.TestCase):
+    def test_prepends_sample_from_input_file_name(self) -> None:
+        tmpdir = Path(tempfile.mkdtemp(prefix="ttf-amr-"))
+        self.addCleanup(shutil.rmtree, tmpdir, True)
+        src = write(
+            tmpdir / "hamr.tsv",
+            "input_file_name\tgene_symbol\nERR022075\tblaTEM\nSRR1966441\taac(3)-II\n",
+        )
+        out = tmpdir / "amr.tsv"
+        subprocess.check_call(
+            [
+                sys.executable,
+                str(BIN / "add_sample_to_amr.py"),
+                "--input",
+                str(src),
+                "--output",
+                str(out),
+            ]
+        )
+        with out.open() as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual(list(rows[0].keys())[0], "sample")
+        self.assertEqual(rows[0]["sample"], "ERR022075")
+        self.assertEqual(rows[1]["sample"], "SRR1966441")
+
+    def test_empty_input_writes_header(self) -> None:
+        tmpdir = Path(tempfile.mkdtemp(prefix="ttf-amr-empty-"))
+        self.addCleanup(shutil.rmtree, tmpdir, True)
+        src = write(tmpdir / "empty.tsv", "")
+        out = tmpdir / "amr.tsv"
+        subprocess.check_call(
+            [
+                sys.executable,
+                str(BIN / "add_sample_to_amr.py"),
+                "--input",
+                str(src),
+                "--output",
+                str(out),
+            ]
+        )
+        self.assertEqual(out.read_text().splitlines()[0], "sample\tinput_file_name")
+
+
+class DumpVersionsTests(unittest.TestCase):
+    def test_groups_topic_rows(self) -> None:
+        tmpdir = Path(tempfile.mkdtemp(prefix="ttf-ver-"))
+        self.addCleanup(shutil.rmtree, tmpdir, True)
+        topic = write(tmpdir / "topic.tsv", "FASTP\tfastp\t1.4.0\nKRAKEN2\tkraken2\t2.1.3\n")
+        out = tmpdir / "software_versions.yml"
+        subprocess.check_call(
+            [
+                sys.executable,
+                str(BIN / "dump_versions.py"),
+                "--topic",
+                str(topic),
+                "--workflow-name",
+                "ttf-isolate",
+                "--workflow-version",
+                "0.1.0",
+                "--nextflow-version",
+                "25.10.2",
+                "--output",
+                str(out),
+            ]
+        )
+        text = out.read_text()
+        self.assertIn("ttf-isolate: 0.1.0", text)
+        self.assertIn("fastp: 1.4.0", text)
+        self.assertIn("nextflow: 25.10.2", text)
+
+
+class BuildDbsTests(unittest.TestCase):
+    def test_dry_run_prints_layout_and_refuses_s3(self) -> None:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(BIN / "build_dbs.py"),
+                "--outdir",
+                "/tmp/ttf-isolate-refdb",
+                "--dry-run",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self.assertIn("kraken2", proc.stdout)
+        self.assertIn("k2_standard_16_GB_20261022.tar.gz", proc.stdout)
+        self.assertIn("checkm2-1.1.0.tar.gz", proc.stdout)
+        self.assertIn("bakta-light-6.0.tar.gz", proc.stdout)
+        self.assertIn("amrfinderplus-2026-10-29.1.tar.gz", proc.stdout)
+        with self.assertRaises(subprocess.CalledProcessError):
+            subprocess.run(
+                [sys.executable, str(BIN / "build_dbs.py"), "--outdir", "s3://codonyat/refdb", "--dry-run"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+
+
+class SchemaTests(unittest.TestCase):
+    def test_schemas_are_valid_json_schema(self) -> None:
+        try:
+            from jsonschema.validators import validator_for
+        except ImportError as exc:  # pragma: no cover
+            self.skipTest(f"jsonschema is not installed: {exc}")
+
+        for rel in (
+            "nextflow_schema.json",
+            "assets/schema_input.json",
+            "schemas/isolate_summary.schema.json",
+            "schemas/amr.schema.json",
+        ):
+            path = ROOT / rel
+            with path.open() as handle:
+                schema = json.load(handle)
+            validator_for(schema).check_schema(schema)
+            self.assertIn("$schema", schema)
+
+    def test_nextflow_schema_exposes_required_params(self) -> None:
+        schema = json.loads((ROOT / "nextflow_schema.json").read_text())
+        defs = schema.get("$defs") or schema.get("definitions")
+        self.assertIsNotNone(defs)
+        props = {}
+        for group in defs.values():
+            props.update(group.get("properties", {}))
+        for key in [
+            "input",
+            "outdir",
+            "amrfinder_db",
+            "bakta_db",
+            "bakta_db_full",
+            "bakta_db_type",
+            "checkm2_db",
+            "kraken2_db",
+            "species_map",
+            "min_read_len",
+            "min_species_fraction",
+            "max_secondary_fraction",
+            "large_queue",
+            "build_dbs",
+        ]:
+            self.assertIn(key, props)
+        self.assertEqual(props["bakta_db_type"]["enum"], ["light", "full"])
+        self.assertEqual(props["bakta_db_type"]["default"], "light")
+        self.assertEqual(props["min_read_len"]["default"], 50)
+        self.assertEqual(props["min_species_fraction"]["default"], 0.9)
+        self.assertEqual(props["max_secondary_fraction"]["default"], 0.1)
+        self.assertEqual(props["large_queue"]["default"], "codonyat-queue-large")
+        self.assertTrue(
+            props["kraken2_db"]["default"].startswith("s3://codonyat/refdb/public/kraken2/")
+        )
+        self.assertTrue(props["kraken2_db"]["default"].endswith(".tar.gz"))
+
+    def test_nextflow_config_s3_defaults_and_offline_test_profile(self) -> None:
+        config = (ROOT / "nextflow.config").read_text()
+        self.assertIn("s3://codonyat/refdb/public/kraken2/", config)
+        self.assertIn("s3://codonyat/refdb/public/checkm2/1.1.0/", config)
+        self.assertIn("s3://codonyat/refdb/public/bakta/6.0/", config)
+        self.assertIn("s3://codonyat/refdb/public/amrfinderplus/2026-10-29.1/", config)
+        self.assertIn("large_queue", config)
+        test_config = (ROOT / "conf" / "test.config").read_text()
+        self.assertIn("tests/fixtures", test_config)
+        self.assertNotIn("s3://codonyat", test_config)
+        aws = (ROOT / "conf" / "awsbatch.config").read_text()
+        self.assertIn("params.large_queue", aws)
+        self.assertIn("BAKTA", aws)
+        self.assertIn("CHECKM2", aws)
+        self.assertIn("KRAKEN2", aws)
+
+    def test_output_schema_columns(self) -> None:
+        summary = json.loads((ROOT / "schemas" / "isolate_summary.schema.json").read_text())
+        for col in [
+            "sample",
+            "species",
+            "species_fraction",
+            "contamination_flag",
+            "n_contigs",
+            "total_length",
+            "n50",
+            "gc",
+            "checkm2_completeness",
+            "checkm2_contamination",
+            "mlst_scheme",
+            "st",
+            "alleles",
+        ]:
+            self.assertIn(col, summary["properties"])
+        amr = json.loads((ROOT / "schemas" / "amr.schema.json").read_text())
+        self.assertIn("sample", amr["required"])
+        self.assertIn("gene_symbol", amr["properties"])
+
+
+class SpeciesMapTests(unittest.TestCase):
+    def test_listeria_and_salmonella_rows(self) -> None:
+        rows = {}
+        with (ROOT / "assets" / "species_map.tsv").open() as handle:
+            for row in csv.DictReader(handle, delimiter="\t"):
+                rows[row["species"]] = row
+        self.assertEqual(rows["Listeria monocytogenes"]["amrfinder_organism"], "Listeria_monocytogenes")
+        self.assertEqual(rows["Listeria monocytogenes"]["mlst_scheme"], "lmonocytogenes")
+        self.assertEqual(rows["Salmonella enterica"]["amrfinder_organism"], "Salmonella")
+        self.assertEqual(rows["Salmonella enterica"]["mlst_scheme"], "senterica")
+
+
+if __name__ == "__main__":
+    os.chdir(ROOT)
+    unittest.main(verbosity=2)

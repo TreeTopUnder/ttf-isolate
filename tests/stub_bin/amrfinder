@@ -1,0 +1,12 @@
+#!/bin/bash
+
+if [[ " $* " == *" --version "* ]] || [[ "$1" == "--version" ]]; then
+    echo "4.2.7"
+    exit 0
+fi
+if [[ " $* " == *" --database_version "* ]]; then
+    echo "Database version: 2026-10-29.1"
+    exit 0
+fi
+echo "4.2.7"
+exit 0

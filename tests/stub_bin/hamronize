@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "hamronize 1.1.9"
+exit 0
