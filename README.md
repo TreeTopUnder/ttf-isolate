@@ -4,7 +4,7 @@ Bacterial isolate whole-genome sequencing (Illumina paired-end) — a lean Nextf
 
 **Research use only. Not for clinical or diagnostic use.**
 
-Version `0.2.1` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, species-specific serotyping / cgMLST, and MultiQC. CheckM2 is optional and off by default (`--skip_checkm2 true`). chewBBACA cgMLST schemes are bring-your-own (Pasteur BIGSdb / EnteroBase terms; params default to unset). The Kraken 2 archive param is `--kraken2_db_tar` (not `--kraken2_db`).
+Version `0.2.2` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, species-specific serotyping / cgMLST, and MultiQC. CheckM2 is optional and off by default (`--skip_checkm2 true`). chewBBACA cgMLST schemes are bring-your-own (Pasteur BIGSdb / EnteroBase terms; params default to unset). The Kraken 2 archive param is `--kraken2_db_tar` (not `--kraken2_db`).
 
 ## Inputs
 
