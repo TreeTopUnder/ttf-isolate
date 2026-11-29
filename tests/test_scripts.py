@@ -159,6 +159,60 @@ class CollateSummaryTests(unittest.TestCase):
         self.assertEqual(row["st"], "1")
         self.assertIn("abcZ(1)", row["alleles"])
 
+    def test_skipped_checkm2_writes_na_columns(self) -> None:
+        species = write(
+            self.tmpdir / "species" / "ERR022075.species.tsv",
+            "sample\tspecies\tspecies_fraction\tcontamination_flag\tmlst_scheme\n"
+            "ERR022075\tListeria monocytogenes\t0.950000\tfalse\tlmonocytogenes\n",
+        )
+        quast = write(
+            self.tmpdir / "quast" / "ERR022075.tsv",
+            "Assembly\tERR022075\n"
+            "# contigs\t12\n"
+            "Total length\t2900000\n"
+            "N50\t500000\n"
+            "GC (%)\t38.00\n",
+        )
+        mlst = write(
+            self.tmpdir / "mlst" / "ERR022075.tsv",
+            "ERR022075.fa\tlmonocytogenes\t1\tabcZ(1)\n",
+        )
+        out = self.tmpdir / "isolate_summary.tsv"
+        subprocess.check_call(
+            [
+                sys.executable,
+                str(BIN / "collate_isolate_summary.py"),
+                "--species",
+                str(species),
+                "--quast",
+                str(quast),
+                "--mlst",
+                str(mlst),
+                "--output",
+                str(out),
+            ]
+        )
+        with out.open() as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual(list(rows[0].keys()), [
+            "sample",
+            "species",
+            "species_fraction",
+            "contamination_flag",
+            "n_contigs",
+            "total_length",
+            "n50",
+            "gc",
+            "checkm2_completeness",
+            "checkm2_contamination",
+            "mlst_scheme",
+            "st",
+            "alleles",
+        ])
+        self.assertEqual(rows[0]["checkm2_completeness"], "NA")
+        self.assertEqual(rows[0]["checkm2_contamination"], "NA")
+        self.assertEqual(rows[0]["n_contigs"], "12")
+
 
 class AddSampleTests(unittest.TestCase):
     def test_prepends_sample_from_input_file_name(self) -> None:
@@ -293,6 +347,7 @@ class SchemaTests(unittest.TestCase):
             "bakta_db_full",
             "bakta_db_type",
             "checkm2_db",
+            "skip_checkm2",
             "kraken2_db",
             "species_map",
             "min_read_len",
@@ -304,6 +359,8 @@ class SchemaTests(unittest.TestCase):
             self.assertIn(key, props)
         self.assertEqual(props["bakta_db_type"]["enum"], ["light", "full"])
         self.assertEqual(props["bakta_db_type"]["default"], "light")
+        self.assertEqual(props["skip_checkm2"]["default"], True)
+        self.assertTrue(props["checkm2_db"].get("default") in (None, "", "null"))
         self.assertEqual(props["min_read_len"]["default"], 50)
         self.assertEqual(props["min_species_fraction"]["default"], 0.9)
         self.assertEqual(props["max_secondary_fraction"]["default"], 0.1)
@@ -312,6 +369,7 @@ class SchemaTests(unittest.TestCase):
             props["kraken2_db"]["default"].startswith("s3://codonyat/refdb/public/kraken2/")
         )
         self.assertTrue(props["kraken2_db"]["default"].endswith(".tar.gz"))
+        self.assertIn("s3://codonyat/refdb/public/checkm2/1.1.0/", props["checkm2_db"]["description"])
 
     def test_nextflow_config_s3_defaults_and_offline_test_profile(self) -> None:
         config = (ROOT / "nextflow.config").read_text()
@@ -319,9 +377,14 @@ class SchemaTests(unittest.TestCase):
         self.assertIn("s3://codonyat/refdb/public/checkm2/1.1.0/", config)
         self.assertIn("s3://codonyat/refdb/public/bakta/6.0/", config)
         self.assertIn("s3://codonyat/refdb/public/amrfinderplus/2026-10-29.1/", config)
+        self.assertIn("skip_checkm2", config)
+        self.assertRegex(config, r"skip_checkm2\s*=\s*true")
+        self.assertRegex(config, r"checkm2_db\s*=\s*null")
+        self.assertIn("version         = '0.1.1'", config)
         self.assertIn("large_queue", config)
         test_config = (ROOT / "conf" / "test.config").read_text()
         self.assertIn("tests/fixtures", test_config)
+        self.assertIn("skip_checkm2", test_config)
         self.assertNotIn("s3://codonyat", test_config)
         aws = (ROOT / "conf" / "awsbatch.config").read_text()
         self.assertIn("params.large_queue", aws)
@@ -347,6 +410,10 @@ class SchemaTests(unittest.TestCase):
             "alleles",
         ]:
             self.assertIn(col, summary["properties"])
+        self.assertIn("null", summary["properties"]["checkm2_completeness"]["type"])
+        self.assertIn("null", summary["properties"]["checkm2_contamination"]["type"])
+        self.assertIn("NA", summary["properties"]["checkm2_completeness"]["description"])
+        self.assertIn("NA", summary["properties"]["checkm2_contamination"]["description"])
         amr = json.loads((ROOT / "schemas" / "amr.schema.json").read_text())
         self.assertIn("sample", amr["required"])
         self.assertIn("gene_symbol", amr["properties"])

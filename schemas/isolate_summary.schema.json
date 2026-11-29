@@ -65,15 +65,15 @@
             "maximum": 100
         },
         "checkm2_completeness": {
-            "type": ["number", "string"],
-            "description": "CheckM2 completeness (0-100).",
+            "type": ["number", "string", "null"],
+            "description": "CheckM2 completeness (0-100). Nullable: NA when CheckM2 is skipped (default --skip_checkm2 true) or no value is available.",
             "units": "percent",
             "minimum": 0,
             "maximum": 100
         },
         "checkm2_contamination": {
-            "type": ["number", "string"],
-            "description": "CheckM2 contamination (percent).",
+            "type": ["number", "string", "null"],
+            "description": "CheckM2 contamination (percent). Nullable: NA when CheckM2 is skipped (default --skip_checkm2 true) or no value is available.",
             "units": "percent",
             "minimum": 0
         },

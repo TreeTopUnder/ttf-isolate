@@ -28,9 +28,9 @@ jobs:
       - uses: nf-core/setup-nextflow@v2
         with:
           version: "25.10.2"
-      - name: Stub-run test profile
+      - name: Stub-run test profile (CheckM2 skipped)
         run: nextflow run . -profile test -stub-run --outdir results_stub
-      - name: Confirm expected stub outputs
+      - name: Confirm expected stub outputs without CheckM2
         run: |
           test -f results_stub/results/isolate_summary.tsv
           test -f results_stub/results/amr.tsv
@@ -46,13 +46,34 @@ jobs:
           test -f results_stub/mlst/ERR022075.tsv
           test -f results_stub/amrfinderplus/ERR022075.tsv
           test -f results_stub/hamronization/ERR022075.hamr.tsv
-          test -f results_stub/checkm2/all_isolates_checkm2_report.tsv
+          test ! -e results_stub/checkm2/all_isolates_checkm2_report.tsv
           test -f results_stub/shovill/ERR022075/contigs.fa
           test -f results_stub/bakta/ERR022075/ERR022075.tsv
           head -n 1 results_stub/results/isolate_summary.tsv | grep -q $'sample\tspecies\tspecies_fraction\tcontamination_flag'
+          head -n 1 results_stub/results/isolate_summary.tsv | grep -q checkm2_completeness
           grep -q ERR022075 results_stub/results/isolate_summary.tsv
           grep -q SRR1966441 results_stub/results/isolate_summary.tsv
+          python3 - <<'PY'
+          import csv
+          from pathlib import Path
+          with Path("results_stub/results/isolate_summary.tsv").open() as handle:
+              rows = list(csv.DictReader(handle, delimiter="\t"))
+          assert rows, "isolate_summary.tsv has no data rows"
+          for row in rows:
+              assert row["checkm2_completeness"] == "NA", row
+              assert row["checkm2_contamination"] == "NA", row
+          PY
           head -n 1 results_stub/results/amr.tsv | grep -q sample
+      - name: Stub-run with CheckM2 enabled
+        run: nextflow run . -profile test -stub-run --skip_checkm2 false --outdir results_stub_checkm2
+      - name: Confirm CheckM2 stub outputs
+        run: |
+          test -f results_stub_checkm2/results/isolate_summary.tsv
+          test -f results_stub_checkm2/results/amr.tsv
+          test -f results_stub_checkm2/checkm2/all_isolates_checkm2_report.tsv
+          head -n 1 results_stub_checkm2/results/isolate_summary.tsv | grep -q checkm2_completeness
+          grep -q ERR022075 results_stub_checkm2/results/isolate_summary.tsv
+          grep -q SRR1966441 results_stub_checkm2/results/isolate_summary.tsv
 
   nf-test:
     name: nf-test

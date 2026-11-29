@@ -77,9 +77,12 @@ workflow TTF_ISOLATE {
     ch_multiqc_files = ch_multiqc_files.mix(FASTP.out.json.collect { it[1] })
 
     UNTAR_KRAKEN2(ch_kraken2_archive)
-    UNTAR_CHECKM2(ch_checkm2_archive)
     UNTAR_BAKTA(ch_bakta_archive)
     UNTAR_AMRFINDER(ch_amrfinder_archive)
+
+    def run_checkm2 = !RefPaths.truthyParam(params.skip_checkm2) && RefPaths.normalize(params.checkm2_db)
+    ch_checkm2_to_untar = ch_checkm2_archive.filter { _meta, path -> run_checkm2 && path }
+    UNTAR_CHECKM2(ch_checkm2_to_untar)
 
     ch_kraken_db = UNTAR_KRAKEN2.out.untar
         .map { _meta, dir -> dir }
@@ -134,12 +137,19 @@ workflow TTF_ISOLATE {
     )
     ch_multiqc_files = ch_multiqc_files.mix(QUAST.out.tsv.collect { it[1] })
 
-    ch_checkm2_input = STAGE_ASSEMBLY.out.fasta
-        .map { _meta, fasta -> fasta }
-        .collect()
-        .map { files -> [[id: 'all_isolates'], files] }
-
-    CHECKM2(ch_checkm2_input, ch_checkm2_db)
+    if (run_checkm2) {
+        ch_checkm2_input = STAGE_ASSEMBLY.out.fasta
+            .map { _meta, fasta -> fasta }
+            .collect()
+            .map { files -> [[id: 'all_isolates'], files] }
+        CHECKM2(ch_checkm2_input, ch_checkm2_db)
+        ch_checkm2_tsv = CHECKM2.out.checkm2_tsv
+            .map { _meta, tsv -> tsv }
+            .collect()
+            .map { files -> files[0] }
+    } else {
+        ch_checkm2_tsv = Channel.value(file("${projectDir}/assets/checkm2_skipped.tsv", checkIfExists: true))
+    }
 
     BAKTA(
         ch_typed_assembly,
@@ -176,7 +186,7 @@ workflow TTF_ISOLATE {
     COLLATE_ISOLATE_SUMMARY(
         PARSE_KRAKEN2.out.tsv.map { _meta, tsv -> tsv }.collect(),
         QUAST.out.tsv.map { _meta, tsv -> tsv }.collect(),
-        CHECKM2.out.checkm2_tsv.map { _meta, tsv -> tsv }.collect().map { files -> files[0] },
+        ch_checkm2_tsv,
         MLST.out.tsv.map { _meta, tsv -> tsv }.collect()
     )
 

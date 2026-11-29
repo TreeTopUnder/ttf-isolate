@@ -67,8 +67,8 @@
                 "checkm2_db": {
                     "type": "string",
                     "format": "path",
-                    "default": "s3://codonyat/refdb/public/checkm2/1.1.0/checkm2-1.1.0.tar.gz",
-                    "description": "CheckM2 Diamond database tar.gz (1.1.0 / Zenodo 14897628).",
+                    "default": null,
+                    "description": "Optional CheckM2 Diamond database tar.gz (1.1.0 / Zenodo 14897628). Required when --skip_checkm2 is false. Leave unset so nothing is staged when CheckM2 is skipped. Recommended: s3://codonyat/refdb/public/checkm2/1.1.0/checkm2-1.1.0.tar.gz",
                     "fa_icon": "fas fa-database"
                 },
                 "kraken2_db": {
@@ -93,6 +93,12 @@
             "fa_icon": "fas fa-sliders-h",
             "description": "QC, species/contamination gates, and batching.",
             "properties": {
+                "skip_checkm2": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Skip CheckM2 completeness/contamination. Default true: CheckM2 is optional and not part of the default run. CHECKM2 runs only when this is false and --checkm2_db is set.",
+                    "fa_icon": "fas fa-forward"
+                },
                 "min_read_len": {
                     "type": "integer",
                     "default": 50,

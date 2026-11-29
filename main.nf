@@ -22,8 +22,9 @@ def helpMessage() {
           --bakta_db          Bakta light DB tar.gz (default)
           --bakta_db_full     Bakta full DB tar.gz
           --bakta_db_type     light | full (default: light)
-          --checkm2_db        CheckM2 DB tar.gz
           --kraken2_db        Kraken2 Standard-16 tar.gz
+          --skip_checkm2      Skip CheckM2 (default: true). CheckM2 is optional.
+          --checkm2_db        CheckM2 DB tar.gz (required when --skip_checkm2 false)
 
         Species / contamination:
           --species_map       TSV mapping species -> amrfinder organism, mlst scheme
@@ -115,7 +116,7 @@ workflow {
         if (!(params.bakta_db_type in ['light', 'full'])) {
             error "Parameter --bakta_db_type must be one of: light, full"
         }
-        ['amrfinder_db', 'checkm2_db', 'kraken2_db'].each { key ->
+        ['amrfinder_db', 'kraken2_db'].each { key ->
             if (!params.get(key)) {
                 error "Missing required parameter --${key}"
             }
@@ -125,6 +126,13 @@ workflow {
             error "Missing Bakta database for --bakta_db_type ${params.bakta_db_type}"
         }
 
+        def skip_checkm2 = RefPaths.truthyParam(params.skip_checkm2)
+        def checkm2_db_file = skip_checkm2 ? null : asRefFile(params.checkm2_db)
+        def run_checkm2 = !skip_checkm2 && checkm2_db_file
+        if (!skip_checkm2 && !checkm2_db_file) {
+            error "CheckM2 is enabled (--skip_checkm2 false) but --checkm2_db is not set"
+        }
+
         ch_input = Channel
             .fromPath(params.input, checkIfExists: true)
             .splitCsv(header: true)
@@ -132,10 +140,14 @@ workflow {
 
         ch_species_map = Channel.value(file(params.species_map, checkIfExists: true))
 
+        ch_checkm2_archive = run_checkm2
+            ? Channel.of([[id: 'checkm2_db'], checkm2_db_file])
+            : Channel.empty()
+
         TTF_ISOLATE(
             ch_input,
             Channel.of([[id: 'kraken2_db'], asRefFile(params.kraken2_db)]),
-            Channel.of([[id: 'checkm2_db'], asRefFile(params.checkm2_db)]),
+            ch_checkm2_archive,
             Channel.of([[id: 'bakta_db'], asRefFile(bakta_db_path)]),
             Channel.of([[id: 'amrfinder_db'], asRefFile(params.amrfinder_db)]),
             ch_species_map
