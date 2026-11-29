@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -650,6 +651,10 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(props["bakta_db_type"]["default"], "light")
         self.assertEqual(props["skip_checkm2"]["default"], True)
         self.assertTrue(props["checkm2_db"].get("default") in (None, "", "null"))
+        self.assertTrue(props["bakta_db_full"].get("default") in (None, "", "null"))
+        self.assertIn("bring your own", (props["bakta_db_full"].get("description") or "").lower())
+        self.assertTrue(props["build_dbs"].get("hidden"))
+        self.assertTrue(props["build_dbs_only"].get("hidden"))
         self.assertEqual(props["min_read_len"]["default"], 50)
         self.assertEqual(props["min_species_fraction"]["default"], 0.9)
         self.assertEqual(props["max_secondary_fraction"]["default"], 0.1)
@@ -673,6 +678,8 @@ class SchemaTests(unittest.TestCase):
         self.assertIn("s3://codonyat/refdb/public/kraken2/", config)
         self.assertNotIn("s3://codonyat/refdb/public/checkm2/", config)
         self.assertIn("s3://codonyat/refdb/public/bakta/6.0/", config)
+        self.assertNotIn("bakta-full-6.0", config)
+        self.assertRegex(config, r"bakta_db_full\s*=\s*null")
         self.assertIn("s3://codonyat/refdb/public/amrfinderplus/2026-10-29.1/", config)
         self.assertIn("skip_checkm2", config)
         self.assertRegex(config, r"skip_checkm2\s*=\s*true")
@@ -693,7 +700,12 @@ class SchemaTests(unittest.TestCase):
         self.assertIn("BAKTA", aws)
         self.assertIn("CHECKM2", aws)
         self.assertIn("KRAKEN2", aws)
+        self.assertIn("UNTAR_KRAKEN2", aws)
         self.assertIn("CHEWBBACA_LISTERIA", aws)
+        modules = (ROOT / "conf" / "modules.config").read_text()
+        self.assertIn("withName: UNTAR_KRAKEN2", modules)
+        self.assertIn("80.GB", modules)
+        self.assertRegex(modules, r"withName: UNTAR_KRAKEN2 \{[^}]*memory\s*=\s*16\.GB", re.S)
         readme = (ROOT / "README.md").read_text()
         databases = (ROOT / "docs" / "databases.md").read_text()
         self.assertNotIn("s3://codonyat/refdb/public/checkm2/", readme)

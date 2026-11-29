@@ -21,6 +21,9 @@ All notable changes to `ttf-isolate` are documented in this file.
 - `bin/build_dbs.py` mirrors the pinned NCBI AMRFinderPlus folder `database/<major>/<version>/` (not `latest/`) and downloads only relative file links, so the HHS footer URL is not fetched. The packer then runs `amrfinder_index` so the archive includes BLAST and HMM indexes.
 - INDEX_AMRFINDER indexes an unpacked AMRFinderPlus DB when BLAST/HMM indexes are missing, so a raw NCBI layout still runs.
 - Default v0.2.0 run does not stage unpublished chewBBACA scheme archives. `--cgmlst_listeria` and `--cgmlst_salmonella` default to unset; chewBBACA is skipped per species with a warning and typing TSV cgMLST columns as `NA`.
+- `UNTAR_KRAKEN2` routes to `--large_queue` with 16 GB RAM and 80 GB disk for the ~12 GB Standard-16 archive.
+- `--bakta_db_full` defaults to unset (the published `bakta-full-6.0.tar.gz` path does not exist). Bring your own if `--bakta_db_type full`.
+- `--build_dbs` and `--build_dbs_only` are `hidden` in `nextflow_schema.json` so they do not appear on the app parameter form.
 
 ### Notes
 

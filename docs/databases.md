@@ -35,7 +35,7 @@ The default isolate run needs Kraken 2, Bakta, and AMRFinderPlus. CheckM2 is opt
 | Version | `k2_standard_16_GB_20261022` (Ben Langmead genome indexes, 2026-10-22) |
 | Licence | Kraken 2 is MIT. Indexed RefSeq/UniVec sequences retain NCBI licences. |
 | Refresh | Follow new Standard-16 builds on https://benlangmead.github.io/aws-indexes/k2 (typically a few times per year). Pin a dated archive; do not float `latest`. |
-| Notes | Capped ~16 GB index. Pipeline runs Kraken 2 with `--memory-mapping` so the index is not fully loaded into RAM. Routed to `--large_queue`. |
+| Notes | Capped ~16 GB index. Pipeline runs Kraken 2 with `--memory-mapping` so the index is not fully loaded into RAM. `KRAKEN2` and `UNTAR_KRAKEN2` (the ~12 GB archive unpack) are routed to `--large_queue`. UNTAR_KRAKEN2 requests 16 GB RAM and 80 GB disk. |
 
 ## CheckM2 (optional)
 
@@ -57,9 +57,9 @@ CheckM2 is **not** part of the default database set and is **not provided by Tre
 |---|---|
 | Params | `--bakta_db` (light, default), `--bakta_db_full` (full), `--bakta_db_type` `light` \| `full` |
 | Default light | `s3://codonyat/refdb/public/bakta/6.0/bakta-light-6.0.tar.gz` |
-| Default full | `s3://codonyat/refdb/public/bakta/6.0/bakta-full-6.0.tar.gz` |
+| Default full | unset. The full Bakta DB is not published by TreeTopFlow; bring your own if `--bakta_db_type full`. |
 | Source light | https://zenodo.org/records/14916843/files/db-light.tar.xz?download=1 |
-| Source full | https://zenodo.org/records/14916843/files/db.tar.gz?download=1 |
+| Source full | https://zenodo.org/records/14916843/files/db.tar.gz?download=1 (pack locally; not staged unless `--bakta_db_full` is set) |
 | Version | Bakta DB `6.0` (Zenodo [10.5281/zenodo.14916843](https://doi.org/10.5281/zenodo.14916843)) |
 | Licence | CC-BY-NC 4.0 (Bakta database). The Bakta software is GPL-3.0. |
 | Refresh | New Bakta DB versions are published on Zenodo with the software. Re-pack `db-light.tar.xz` as gzip (`build_dbs.py` does this) so `nf-core/untar` does not need xz. |

@@ -29,7 +29,7 @@ SRR1966441,/path/to/SRR1966441_1.fastq.gz,/path/to/SRR1966441_2.fastq.gz,
 | `--outdir` | required | Output directory (local or `s3://`) |
 | `--amrfinder_db` | `s3://codonyat/refdb/public/amrfinderplus/2026-10-29.1/amrfinderplus-2026-10-29.1.tar.gz` | AMRFinderPlus DB tar.gz |
 | `--bakta_db` | `s3://codonyat/refdb/public/bakta/6.0/bakta-light-6.0.tar.gz` | Bakta light DB tar.gz |
-| `--bakta_db_full` | `s3://codonyat/refdb/public/bakta/6.0/bakta-full-6.0.tar.gz` | Bakta full DB tar.gz |
+| `--bakta_db_full` | unset | Bakta full DB tar.gz. Not published by TreeTopFlow; bring your own if `--bakta_db_type full`. |
 | `--bakta_db_type` | `light` | `light` or `full` |
 | `--skip_checkm2` | `true` | Skip CheckM2 (default). CheckM2 is optional and not part of the default run. |
 | `--checkm2_db` | unset | CheckM2 DB tar.gz. Required when `--skip_checkm2 false`. Not provided by TreeTopFlow; bring your own if you enable it. |
@@ -42,7 +42,7 @@ SRR1966441,/path/to/SRR1966441_1.fastq.gz,/path/to/SRR1966441_2.fastq.gz,
 | `--min_species_fraction` | `0.90` | Kraken 2 top-species fraction gate |
 | `--max_secondary_fraction` | `0.10` | Kraken 2 secondary-species fraction gate |
 | `--db_batch_size` | `20` | Documented CheckM2 batch hint (MVP collects the full cohort into one CheckM2 task) |
-| `--large_queue` | `codonyat-queue-large` | AWS Batch queue for BAKTA, CHECKM2, KRAKEN2, chewBBACA |
+| `--large_queue` | `codonyat-queue-large` | AWS Batch queue for BAKTA, CHECKM2, KRAKEN2, UNTAR_KRAKEN2, chewBBACA |
 | `--build_dbs` | `false` | Package databases locally instead of running isolates |
 | `--build_dbs_outdir` | | Local directory for packaged tar.gz + md5 (not `s3://`) |
 | `--build_dbs_only` | | Optional subset: `kraken2,checkm2,bakta_light,bakta_full,amrfinderplus,chewbbaca_cgMLST1748,chewbbaca_enterobase_senterica` |
@@ -137,7 +137,7 @@ nextflow run . \
   --outdir s3://bucket/results
 ```
 
-`BAKTA`, `CHECKM2` (when enabled), `KRAKEN2`, and chewBBACA AlleleCall are routed to `--large_queue` (default `codonyat-queue-large`) via `withName` in the awsbatch profile. Everything else uses the default queue from the worker `-c` file.
+`BAKTA`, `CHECKM2` (when enabled), `KRAKEN2`, `UNTAR_KRAKEN2`, and chewBBACA AlleleCall are routed to `--large_queue` (default `codonyat-queue-large`) via `withName` in the awsbatch profile. `UNTAR_KRAKEN2` is sized for the ~12 GB Standard-16 archive (16 GB RAM, 80 GB disk). Everything else uses the default queue from the worker `-c` file.
 
 Serotyping runs only for the matching species (LisSero, SISTR, SeqSero2, ECTyper, Kleborate). cgMLST runs for Listeria and Salmonella. Other mapped species stay MLST/AMRFinderPlus-only and pass through typing tables as `NA`.
 

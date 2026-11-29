@@ -20,7 +20,7 @@ def helpMessage() {
         Databases (versioned tar.gz; unpacked by the pipeline):
           --amrfinder_db      AMRFinderPlus DB tar.gz
           --bakta_db          Bakta light DB tar.gz (default)
-          --bakta_db_full     Bakta full DB tar.gz
+          --bakta_db_full     Bakta full DB tar.gz (unset by default; bring your own if --bakta_db_type full)
           --bakta_db_type     light | full (default: light)
           --kraken2_db        Kraken2 Standard-16 tar.gz
           --skip_checkm2      Skip CheckM2 (default: true). CheckM2 is optional.
@@ -127,6 +127,9 @@ workflow {
             }
         }
         def bakta_db_path = params.bakta_db_type == 'full' ? params.bakta_db_full : params.bakta_db
+        if (params.bakta_db_type == 'full' && !RefPaths.normalize(params.bakta_db_full)) {
+            error "Bakta full DB is selected (--bakta_db_type full) but --bakta_db_full is not set. The full Bakta DB is not provided by TreeTopFlow; bring your own."
+        }
         if (!bakta_db_path) {
             error "Missing Bakta database for --bakta_db_type ${params.bakta_db_type}"
         }
