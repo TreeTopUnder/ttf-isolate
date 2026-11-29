@@ -25,8 +25,8 @@ def helpMessage() {
           --kraken2_db        Kraken2 Standard-16 tar.gz
           --skip_checkm2      Skip CheckM2 (default: true). CheckM2 is optional.
           --checkm2_db        CheckM2 DB tar.gz (required when --skip_checkm2 false; bring your own)
-          --cgmlst_listeria   Listeria cgMLST1748 (Pasteur/Moura) chewBBACA scheme tar.gz
-          --cgmlst_salmonella Salmonella Enterobase-style cgMLST chewBBACA scheme tar.gz
+          --cgmlst_listeria   Listeria cgMLST1748 scheme tar.gz (unset by default; bring your own until published)
+          --cgmlst_salmonella Salmonella Enterobase-style cgMLST scheme tar.gz (unset by default; bring your own until published)
 
         Species / contamination:
           --species_map       TSV mapping species -> amrfinder organism, mlst scheme, serotyper, cgMLST scheme
@@ -150,14 +150,8 @@ workflow {
             : Channel.empty()
 
         def skip_cgmlst = RefPaths.truthyParam(params.skip_cgmlst)
-        if (!skip_cgmlst) {
-            if (!params.cgmlst_listeria) {
-                error "Missing required parameter --cgmlst_listeria (or set --skip_cgmlst)"
-            }
-            if (!params.cgmlst_salmonella) {
-                error "Missing required parameter --cgmlst_salmonella (or set --skip_cgmlst)"
-            }
-        }
+        def cgmlst_listeria_file = skip_cgmlst ? null : asRefFile(params.cgmlst_listeria)
+        def cgmlst_salmonella_file = skip_cgmlst ? null : asRefFile(params.cgmlst_salmonella)
 
         TTF_ISOLATE(
             ch_input,
@@ -166,8 +160,8 @@ workflow {
             Channel.of([[id: 'bakta_db'], asRefFile(bakta_db_path)]),
             Channel.of([[id: 'amrfinder_db'], asRefFile(params.amrfinder_db)]),
             ch_species_map,
-            skip_cgmlst ? Channel.empty() : Channel.of([[id: 'cgMLST1748'], asRefFile(params.cgmlst_listeria)]),
-            skip_cgmlst ? Channel.empty() : Channel.of([[id: 'enterobase_senterica'], asRefFile(params.cgmlst_salmonella)])
+            cgmlst_listeria_file ? Channel.of([[id: 'cgMLST1748'], cgmlst_listeria_file]) : Channel.empty(),
+            cgmlst_salmonella_file ? Channel.of([[id: 'enterobase_senterica'], cgmlst_salmonella_file]) : Channel.empty()
         )
     }
 }

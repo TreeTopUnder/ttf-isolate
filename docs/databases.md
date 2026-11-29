@@ -79,7 +79,9 @@ CheckM2 is **not** part of the default database set and is **not provided by Tre
 
 ## chewBBACA cgMLST schemes
 
-Pattern:
+chewBBACA cgMLST schemes are **not** part of the default database set and are **not published by TreeTopFlow yet**. `--cgmlst_listeria` and `--cgmlst_salmonella` default to unset so nothing is staged. Bring your own chewBBACA scheme tar.gz to enable AlleleCall. When a scheme param is unset, that species is skipped (warning in the log) and typing TSV cgMLST columns are `NA`. `--skip_cgmlst` skips AlleleCall even when schemes are set.
+
+Intended S3 layout once published:
 
 ```
 s3://codonyat/refdb/public/chewbbaca/<scheme>/<version>/<file>.tar.gz
@@ -98,26 +100,26 @@ bin/build_dbs.py --outdir ./refdb --dry-run --only chewbbaca_cgMLST1748,chewbbac
 | | |
 |---|---|
 | Param | `--cgmlst_listeria` |
-| Default | `s3://codonyat/refdb/public/chewbbaca/cgMLST1748/moura2016/cgMLST1748-moura2016.tar.gz` |
+| Default | unset (skipped). Not published by TreeTopFlow yet; bring your own. |
 | Scheme key | `cgMLST1748` (in `assets/species_map.tsv`) |
 | Version | `moura2016` — locus set from Moura et al. 2016 (1748 loci, Institut Pasteur BIGSdb-Lm). Allele content is the snapshot packed by `build_dbs.py`. |
 | Source | Institut Pasteur BIGSdb-Lm cgMLST (https://bigsdb.pasteur.fr/listeria/). Prefer a Chewie-NS schema whose name matches `cgMLST1748`; otherwise `chewie PrepExternalSchema` on Pasteur allele FASTAs with `Listeria_monocytogenes.trn` from chewBBACA. |
 | Licence | Pasteur BIGSdb data terms; cite Moura et al. 2016 *Nat Genet* (doi:10.1038/ng.3651). chewBBACA software is GPL-3.0. |
 | Refresh | Locus set is stable. Review quarterly and re-pack when Pasteur / Chewie-NS publish a new allele dump worth pinning. Do not float `latest`. |
-| Notes | Ran only for `Listeria monocytogenes`. Skip with `--skip_cgmlst`. |
+| Notes | Ran only for `Listeria monocytogenes` when `--cgmlst_listeria` is set. Skip with an unset param or `--skip_cgmlst`. |
 
 ### Salmonella enterica Enterobase-style cgMLST
 
 | | |
 |---|---|
 | Param | `--cgmlst_salmonella` |
-| Default | `s3://codonyat/refdb/public/chewbbaca/enterobase_senterica/cgmlst_v2/enterobase_senterica-cgmlst_v2.tar.gz` |
+| Default | unset (skipped). Not published by TreeTopFlow yet; bring your own. |
 | Scheme key | `enterobase_senterica` |
 | Version | `cgmlst_v2` — Enterobase Salmonella cgMLST v2 (3002 loci). Allele content is the snapshot packed by `build_dbs.py`. |
 | Source | https://enterobase.warwick.ac.uk/schemes/Salmonella.cgMLSTv2/ converted with `chewie PrepExternalSchema` and `Salmonella_enterica.trn`. A Chewie-NS Salmonella enterica schema may be used if it is the Enterobase cgMLST conversion. |
 | Licence | Enterobase data policy (University of Warwick); cite Alikhan et al. / the Enterobase cgMLST publications. chewBBACA software is GPL-3.0. |
 | Refresh | Enterobase alleles update continuously. Pin a dated conversion; review quarterly. Do not float `latest`. |
-| Notes | Ran for `Salmonella enterica` and `Salmonella typhimurium`. Skip with `--skip_cgmlst`. |
+| Notes | Ran for `Salmonella enterica` and `Salmonella typhimurium` when `--cgmlst_salmonella` is set. Skip with an unset param or `--skip_cgmlst`. |
 
 ## Species map (not a sequence DB)
 

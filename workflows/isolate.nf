@@ -92,6 +92,17 @@ workflow TTF_ISOLATE {
     def skipEctyper    = RefPaths.truthyParam(params.skip_ectyper)
     def skipKleborate  = RefPaths.truthyParam(params.skip_kleborate)
     def skipCgmlst     = RefPaths.truthyParam(params.skip_cgmlst)
+    def haveListeriaScheme = RefPaths.normalize(params.cgmlst_listeria)
+    def haveSalmonellaScheme = RefPaths.normalize(params.cgmlst_salmonella)
+    def runListeriaCgmlst = !skipCgmlst && haveListeriaScheme
+    def runSalmonellaCgmlst = !skipCgmlst && haveSalmonellaScheme
+
+    if (!skipCgmlst && !haveListeriaScheme) {
+        log.warn "cgMLST Listeria scheme (--cgmlst_listeria) is unset; chewBBACA for Listeria is skipped. Schemes are not published yet — bring your own tar.gz. Typing TSV cgMLST columns will be NA."
+    }
+    if (!skipCgmlst && !haveSalmonellaScheme) {
+        log.warn "cgMLST Salmonella scheme (--cgmlst_salmonella) is unset; chewBBACA for Salmonella is skipped. Schemes are not published yet — bring your own tar.gz. Typing TSV cgMLST columns will be NA."
+    }
 
     ch_multiqc_files = Channel.empty()
     ch_optional_typing = Channel.fromPath("${projectDir}/assets/empty.keep")
@@ -239,13 +250,12 @@ workflow TTF_ISOLATE {
         .mix(ECTYPER.out.tsv.map { _meta, tsv -> tsv })
         .mix(KLEBORATE.out.txt.map { _meta, txt -> txt })
 
-    if (!skipCgmlst) {
-        UNTAR_CGMLST_LISTERIA(ch_cgmlst_listeria_archive)
-        UNTAR_CGMLST_SALMONELLA(ch_cgmlst_salmonella_archive)
+    ch_listeria_to_untar = ch_cgmlst_listeria_archive.filter { _meta, path -> runListeriaCgmlst && path }
+    ch_salmonella_to_untar = ch_cgmlst_salmonella_archive.filter { _meta, path -> runSalmonellaCgmlst && path }
+    UNTAR_CGMLST_LISTERIA(ch_listeria_to_untar)
+    UNTAR_CGMLST_SALMONELLA(ch_salmonella_to_untar)
 
-        ch_scheme_listeria = UNTAR_CGMLST_LISTERIA.out.untar
-        ch_scheme_salmonella = UNTAR_CGMLST_SALMONELLA.out.untar
-
+    if (runListeriaCgmlst) {
         CHEWBBACA_LISTERIA(
             ch_typed_assembly
                 .filter { meta, _fasta -> (meta.cgmlst_scheme ?: '') == 'cgMLST1748' }
@@ -253,8 +263,13 @@ workflow TTF_ISOLATE {
                 .collect()
                 .filter { files -> files.size() > 0 }
                 .map { files -> [[id: 'cgMLST1748'], files] },
-            ch_scheme_listeria
+            UNTAR_CGMLST_LISTERIA.out.untar
         )
+        ch_optional_typing = ch_optional_typing
+            .mix(CHEWBBACA_LISTERIA.out.alleles.map { _meta, tsv -> tsv })
+            .mix(CHEWBBACA_LISTERIA.out.stats.map { _meta, tsv -> tsv })
+    }
+    if (runSalmonellaCgmlst) {
         CHEWBBACA_SALMONELLA(
             ch_typed_assembly
                 .filter { meta, _fasta -> (meta.cgmlst_scheme ?: '') == 'enterobase_senterica' }
@@ -262,12 +277,9 @@ workflow TTF_ISOLATE {
                 .collect()
                 .filter { files -> files.size() > 0 }
                 .map { files -> [[id: 'enterobase_senterica'], files] },
-            ch_scheme_salmonella
+            UNTAR_CGMLST_SALMONELLA.out.untar
         )
-
         ch_optional_typing = ch_optional_typing
-            .mix(CHEWBBACA_LISTERIA.out.alleles.map { _meta, tsv -> tsv })
-            .mix(CHEWBBACA_LISTERIA.out.stats.map { _meta, tsv -> tsv })
             .mix(CHEWBBACA_SALMONELLA.out.alleles.map { _meta, tsv -> tsv })
             .mix(CHEWBBACA_SALMONELLA.out.stats.map { _meta, tsv -> tsv })
     }

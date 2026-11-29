@@ -98,6 +98,36 @@ nextflow_pipeline {
         }
     }
 
+    test("stub-run with unset cgMLST schemes writes NA") {
+        options "-stub-run"
+
+        when {
+            params {
+                outdir = "$outputDir"
+                cgmlst_listeria = ""
+                cgmlst_salmonella = ""
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert path("$outputDir/results/typing/cgmlst_summary.tsv").exists()
+            assert path("$outputDir/results/typing/serotype.tsv").exists()
+            assert path("$outputDir/lissero/ERR022075.tsv").exists()
+            assert !path("$outputDir/chewbbaca").exists()
+            path("$outputDir/results/typing/cgmlst_summary.tsv").readLines().drop(1).each { line ->
+                def cols = line.split("\t", -1)
+                assert cols.size() >= 7
+                assert cols[6] == "NA"
+            }
+            path("$outputDir/results/isolate_summary.tsv").readLines().drop(1).each { line ->
+                def cols = line.split("\t", -1)
+                assert cols.size() >= 15
+                assert cols[14] == "NA"
+            }
+        }
+    }
+
     test("build_dbs dry-run stub") {
         options "-stub-run --build_dbs --build_dbs_outdir ${outputDir}/refdb_pack"
 

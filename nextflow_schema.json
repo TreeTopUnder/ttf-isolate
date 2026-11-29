@@ -81,15 +81,15 @@
                 "cgmlst_listeria": {
                     "type": "string",
                     "format": "path",
-                    "default": "s3://codonyat/refdb/public/chewbbaca/cgMLST1748/moura2016/cgMLST1748-moura2016.tar.gz",
-                    "description": "Listeria monocytogenes Pasteur/Moura cgMLST1748 chewBBACA scheme tar.gz.",
+                    "default": null,
+                    "description": "Optional Listeria monocytogenes Pasteur/Moura cgMLST1748 chewBBACA scheme tar.gz. Unset by default; schemes are not published yet. Bring your own if you enable Listeria cgMLST. Leave unset so nothing is staged.",
                     "fa_icon": "fas fa-database"
                 },
                 "cgmlst_salmonella": {
                     "type": "string",
                     "format": "path",
-                    "default": "s3://codonyat/refdb/public/chewbbaca/enterobase_senterica/cgmlst_v2/enterobase_senterica-cgmlst_v2.tar.gz",
-                    "description": "Salmonella enterica Enterobase-style cgMLST (3002 loci) chewBBACA scheme tar.gz.",
+                    "default": null,
+                    "description": "Optional Salmonella enterica Enterobase-style cgMLST (3002 loci) chewBBACA scheme tar.gz. Unset by default; schemes are not published yet. Bring your own if you enable Salmonella cgMLST. Leave unset so nothing is staged.",
                     "fa_icon": "fas fa-database"
                 },
                 "species_map": {
@@ -176,7 +176,7 @@
                 "skip_cgmlst": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Skip chewBBACA AlleleCall cgMLST for Listeria and Salmonella.",
+                    "description": "Skip chewBBACA AlleleCall cgMLST for Listeria and Salmonella even when scheme tar.gz params are set. When a scheme param is unset, that species is skipped regardless of this flag.",
                     "fa_icon": "fas fa-forward"
                 }
             }

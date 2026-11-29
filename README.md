@@ -4,7 +4,7 @@ Bacterial isolate whole-genome sequencing (Illumina paired-end) — a lean Nextf
 
 **Research use only. Not for clinical or diagnostic use.**
 
-Version `0.2.0` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, species-specific serotyping / cgMLST, and MultiQC. CheckM2 is optional and off by default (`--skip_checkm2 true`).
+Version `0.2.0` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, species-specific serotyping / cgMLST, and MultiQC. CheckM2 is optional and off by default (`--skip_checkm2 true`). chewBBACA cgMLST schemes are not published yet and default to unset; bring your own tar.gz to enable AlleleCall.
 
 ## Inputs
 
@@ -34,8 +34,8 @@ SRR1966441,/path/to/SRR1966441_1.fastq.gz,/path/to/SRR1966441_2.fastq.gz,
 | `--skip_checkm2` | `true` | Skip CheckM2 (default). CheckM2 is optional and not part of the default run. |
 | `--checkm2_db` | unset | CheckM2 DB tar.gz. Required when `--skip_checkm2 false`. Not provided by TreeTopFlow; bring your own if you enable it. |
 | `--kraken2_db` | `s3://codonyat/refdb/public/kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz` | Kraken 2 Standard-16 tar.gz |
-| `--cgmlst_listeria` | `s3://codonyat/refdb/public/chewbbaca/cgMLST1748/moura2016/cgMLST1748-moura2016.tar.gz` | Listeria Pasteur/Moura cgMLST1748 scheme tar.gz |
-| `--cgmlst_salmonella` | `s3://codonyat/refdb/public/chewbbaca/enterobase_senterica/cgmlst_v2/enterobase_senterica-cgmlst_v2.tar.gz` | Salmonella Enterobase-style cgMLST scheme tar.gz |
+| `--cgmlst_listeria` | unset | Listeria Pasteur/Moura cgMLST1748 scheme tar.gz. Not published yet; bring your own. |
+| `--cgmlst_salmonella` | unset | Salmonella Enterobase-style cgMLST scheme tar.gz. Not published yet; bring your own. |
 | `--species_map` | `assets/species_map.tsv` | species → AMRFinder organism, mlst scheme, serotyper, cgMLST scheme |
 | `--skip_lissero` / `--skip_sistr` / `--skip_seqsero2` / `--skip_ectyper` / `--skip_kleborate` / `--skip_cgmlst` | `false` | Skip the named typing module |
 | `--min_read_len` | `50` | fastp `--length_required` |

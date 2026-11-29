@@ -281,6 +281,40 @@ class CollateTypingTests(unittest.TestCase):
         self.assertEqual(summaries["ERR022075"]["cgmlst_completeness"], "0.500000")
         self.assertEqual(summaries["SRR1966441"]["cgmlst_completeness"], "NA")
 
+    def test_mapped_cgmlst_without_allelecall_writes_na(self) -> None:
+        species = write(
+            self.tmpdir / "ERR022075.species.tsv",
+            "sample\tspecies\tserotyper\tcgmlst_scheme\n"
+            "ERR022075\tListeria monocytogenes\tlissero\tcgMLST1748\n",
+        )
+        serotype_out = self.tmpdir / "serotype.tsv"
+        alleles_out = self.tmpdir / "cgmlst_alleles.tsv"
+        summary_out = self.tmpdir / "cgmlst_summary.tsv"
+        subprocess.check_call(
+            [
+                sys.executable,
+                str(BIN / "collate_typing.py"),
+                "--species",
+                str(species),
+                "--serotype-output",
+                str(serotype_out),
+                "--alleles-output",
+                str(alleles_out),
+                "--cgmlst-summary-output",
+                str(summary_out),
+            ]
+        )
+        with summary_out.open() as handle:
+            summaries = list(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual(len(summaries), 1)
+        self.assertEqual(summaries[0]["sample"], "ERR022075")
+        self.assertEqual(summaries[0]["scheme"], "cgMLST1748")
+        self.assertEqual(summaries[0]["n_loci"], "NA")
+        self.assertEqual(summaries[0]["cgmlst_completeness"], "NA")
+        with alleles_out.open() as handle:
+            allele_rows = list(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual(allele_rows, [])
+
     def test_skipped_checkm2_writes_na_columns(self) -> None:
         species = write(
             self.tmpdir / "species" / "ERR022075.species.tsv",
@@ -626,9 +660,11 @@ class SchemaTests(unittest.TestCase):
         self.assertTrue(props["kraken2_db"]["default"].endswith(".tar.gz"))
         self.assertNotIn("s3://codonyat/refdb/public/checkm2/", props["checkm2_db"].get("description") or "")
         self.assertIn("bring your own", (props["checkm2_db"].get("description") or "").lower())
-        self.assertTrue(props["cgmlst_listeria"]["default"].endswith(".tar.gz"))
-        self.assertIn("/chewbbaca/cgMLST1748/", props["cgmlst_listeria"]["default"])
-        self.assertIn("/chewbbaca/enterobase_senterica/", props["cgmlst_salmonella"]["default"])
+        self.assertTrue(props["cgmlst_listeria"].get("default") in (None, "", "null"))
+        self.assertTrue(props["cgmlst_salmonella"].get("default") in (None, "", "null"))
+        self.assertIn("bring your own", (props["cgmlst_listeria"].get("description") or "").lower())
+        self.assertIn("bring your own", (props["cgmlst_salmonella"].get("description") or "").lower())
+        self.assertNotIn("s3://codonyat/refdb/public/chewbbaca/", props["cgmlst_listeria"].get("default") or "")
         self.assertFalse(props["skip_lissero"]["default"])
         self.assertFalse(props["skip_cgmlst"]["default"])
 
@@ -641,8 +677,9 @@ class SchemaTests(unittest.TestCase):
         self.assertIn("skip_checkm2", config)
         self.assertRegex(config, r"skip_checkm2\s*=\s*true")
         self.assertRegex(config, r"checkm2_db\s*=\s*null")
-        self.assertIn("s3://codonyat/refdb/public/chewbbaca/cgMLST1748/moura2016/", config)
-        self.assertIn("s3://codonyat/refdb/public/chewbbaca/enterobase_senterica/cgmlst_v2/", config)
+        self.assertNotIn("s3://codonyat/refdb/public/chewbbaca/", config)
+        self.assertRegex(config, r"cgmlst_listeria\s*=\s*null")
+        self.assertRegex(config, r"cgmlst_salmonella\s*=\s*null")
         self.assertIn("skip_lissero", config)
         self.assertIn("skip_cgmlst", config)
         self.assertIn("version         = '0.2.0'", config)
@@ -663,6 +700,8 @@ class SchemaTests(unittest.TestCase):
         self.assertNotIn("s3://codonyat/refdb/public/checkm2/", databases)
         self.assertIn("bring your own", readme.lower())
         self.assertIn("not provided by treetopflow", databases.lower())
+        self.assertIn("not published", databases.lower())
+        self.assertIn("bring your own", databases.lower())
         self.assertIn(
             "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1/",
             databases,
