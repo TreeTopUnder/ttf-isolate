@@ -43,13 +43,13 @@ This summary is not legal advice. Check the linked source if you need a definiti
 
 | | |
 |---|---|
-| Param | `--kraken2_db` |
+| Param | `--kraken2_db_tar` |
 | Default | `s3://codonyat/refdb/public/kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz` |
 | Source | https://genome-idx.s3.amazonaws.com/kraken/k2_standard_16_GB_20261022.tar.gz |
 | Version | `k2_standard_16_GB_20261022` (Ben Langmead genome indexes, 2026-10-22) |
 | Licence | Index files from the [Ben Langmead index collection](https://benlangmead.github.io/aws-indexes/k2) have no additional restrictions. Underlying NCBI RefSeq/UniVec sequences retain NCBI terms. Kraken 2 software is MIT. See [data licensing](https://benlangmead.github.io/aws-indexes/licensing). |
 | Refresh | Follow new Standard-16 builds on https://benlangmead.github.io/aws-indexes/k2 (typically a few times per year). Pin a dated archive; do not float `latest`. |
-| Notes | Capped ~16 GB index. Pipeline runs Kraken 2 with `--memory-mapping` so the index is not fully loaded into RAM. `KRAKEN2` and `UNTAR_KRAKEN2` (the ~12 GB archive unpack) are routed to `--large_queue`. UNTAR_KRAKEN2 requests 16 GB RAM and 80 GB disk. |
+| Notes | Named `--kraken2_db_tar` (not `--kraken2_db`) so TreeTopFlow does not strip it and the launcher-injected `params.kraken2_db` directory is ignored. Capped ~16 GB index. Pipeline runs Kraken 2 with `--memory-mapping` so the index is not fully loaded into RAM. `KRAKEN2` and `UNTAR_KRAKEN2` (the ~12 GB archive unpack) are routed to `--large_queue`. UNTAR_KRAKEN2 requests 16 GB RAM and 80 GB disk. |
 
 ## CheckM2 (optional)
 

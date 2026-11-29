@@ -4,7 +4,7 @@ Bacterial isolate whole-genome sequencing (Illumina paired-end) — a lean Nextf
 
 **Research use only. Not for clinical or diagnostic use.**
 
-Version `0.2.0` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, species-specific serotyping / cgMLST, and MultiQC. CheckM2 is optional and off by default (`--skip_checkm2 true`). chewBBACA cgMLST schemes are bring-your-own (Pasteur BIGSdb / EnteroBase terms; params default to unset).
+Version `0.2.1` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, species-specific serotyping / cgMLST, and MultiQC. CheckM2 is optional and off by default (`--skip_checkm2 true`). chewBBACA cgMLST schemes are bring-your-own (Pasteur BIGSdb / EnteroBase terms; params default to unset). The Kraken 2 archive param is `--kraken2_db_tar` (not `--kraken2_db`).
 
 ## Inputs
 
@@ -33,7 +33,7 @@ SRR1966441,/path/to/SRR1966441_1.fastq.gz,/path/to/SRR1966441_2.fastq.gz,
 | `--bakta_db_type` | `light` | `light` or `full` |
 | `--skip_checkm2` | `true` | Skip CheckM2 (default). CheckM2 is optional and not part of the default run. |
 | `--checkm2_db` | unset | CheckM2 DB tar.gz. Required when `--skip_checkm2 false`. Not provided by TreeTopFlow; bring your own if you enable it. |
-| `--kraken2_db` | `s3://codonyat/refdb/public/kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz` | Kraken 2 Standard-16 tar.gz |
+| `--kraken2_db_tar` | `s3://codonyat/refdb/public/kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz` | Kraken 2 Standard-16 tar.gz. Named `--kraken2_db_tar` so TreeTopFlow does not strip it; the launcher-injected `params.kraken2_db` directory is ignored. |
 | `--cgmlst_listeria` | unset | Listeria Pasteur/Moura cgMLST1748 scheme tar.gz. Bring your own (Pasteur BIGSdb terms). |
 | `--cgmlst_salmonella` | unset | Salmonella Enterobase-style cgMLST scheme tar.gz. Bring your own (EnteroBase terms). |
 | `--species_map` | `assets/species_map.tsv` | species → AMRFinder organism, mlst scheme, serotyper, cgMLST scheme |

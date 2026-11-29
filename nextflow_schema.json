@@ -71,11 +71,11 @@
                     "description": "Optional CheckM2 Diamond database tar.gz. Required when --skip_checkm2 is false. Leave unset so nothing is staged when CheckM2 is skipped. Not provided by TreeTopFlow; bring your own if you enable CheckM2.",
                     "fa_icon": "fas fa-database"
                 },
-                "kraken2_db": {
+                "kraken2_db_tar": {
                     "type": "string",
                     "format": "path",
                     "default": "s3://codonyat/refdb/public/kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz",
-                    "description": "Kraken2 Standard-16 tar.gz (k2_standard_16_GB_20261022). Run with --memory-mapping.",
+                    "description": "Kraken2 Standard-16 tar.gz (k2_standard_16_GB_20261022). Named --kraken2_db_tar so TreeTopFlow does not strip it and the launcher-injected params.kraken2_db directory is ignored. Run with --memory-mapping.",
                     "fa_icon": "fas fa-database"
                 },
                 "cgmlst_listeria": {

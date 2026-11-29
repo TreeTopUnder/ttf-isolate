@@ -960,7 +960,7 @@ class SchemaTests(unittest.TestCase):
             "bakta_db_type",
             "checkm2_db",
             "skip_checkm2",
-            "kraken2_db",
+            "kraken2_db_tar",
             "cgmlst_listeria",
             "cgmlst_salmonella",
             "species_map",
@@ -989,10 +989,11 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(props["min_species_fraction"]["default"], 0.9)
         self.assertEqual(props["max_secondary_fraction"]["default"], 0.1)
         self.assertEqual(props["large_queue"]["default"], "codonyat-queue-large")
+        self.assertNotIn("kraken2_db", props)
         self.assertTrue(
-            props["kraken2_db"]["default"].startswith("s3://codonyat/refdb/public/kraken2/")
+            props["kraken2_db_tar"]["default"].startswith("s3://codonyat/refdb/public/kraken2/")
         )
-        self.assertTrue(props["kraken2_db"]["default"].endswith(".tar.gz"))
+        self.assertTrue(props["kraken2_db_tar"]["default"].endswith(".tar.gz"))
         self.assertNotIn("s3://codonyat/refdb/public/checkm2/", props["checkm2_db"].get("description") or "")
         self.assertIn("bring your own", (props["checkm2_db"].get("description") or "").lower())
         self.assertTrue(props["cgmlst_listeria"].get("default") in (None, "", "null"))
@@ -1021,12 +1022,23 @@ class SchemaTests(unittest.TestCase):
         self.assertRegex(config, r"cgmlst_salmonella\s*=\s*null")
         self.assertIn("skip_lissero", config)
         self.assertIn("skip_cgmlst", config)
-        self.assertIn("version         = '0.2.0'", config)
+        self.assertIn("version         = '0.2.1'", config)
+        self.assertRegex(config, r"kraken2_db_tar\s*=")
+        self.assertNotRegex(config, r"^\s*kraken2_db\s*=", re.M)
         self.assertIn("large_queue", config)
         test_config = (ROOT / "conf" / "test.config").read_text()
         self.assertIn("tests/fixtures", test_config)
         self.assertIn("skip_checkm2", test_config)
+        self.assertIn("kraken2_db_tar", test_config)
+        self.assertNotRegex(test_config, r"^\s*kraken2_db\s*=", re.M)
         self.assertNotIn("s3://codonyat", test_config)
+        main_nf = (ROOT / "main.nf").read_text()
+        self.assertIn("params.kraken2_db_tar", main_nf)
+        self.assertIn("'kraken2_db_tar'", main_nf)
+        self.assertNotIn("asRefFile(params.kraken2_db)", main_nf)
+        self.assertNotIn("params.kraken2_db ?: ", main_nf)
+        self.assertIn("--kraken2_db_tar", (ROOT / "README.md").read_text())
+        self.assertIn("--kraken2_db_tar", (ROOT / "docs" / "databases.md").read_text())
         aws = (ROOT / "conf" / "awsbatch.config").read_text()
         self.assertIn("params.large_queue", aws)
         self.assertIn("BAKTA", aws)

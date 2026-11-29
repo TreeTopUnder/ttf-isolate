@@ -2,6 +2,12 @@
 
 All notable changes to `ttf-isolate` are documented in this file.
 
+## [0.2.1] - 2026-11-29
+
+### Changed
+
+- Rename `--kraken2_db` to `--kraken2_db_tar`. TreeTopFlow strips a param named `kraken2_db` for non-codonyat pipelines, and the shared launcher `-c` config sets `params.kraken2_db` to an old directory. The pipeline ignores `params.kraken2_db` (no fallback) and uses `--kraken2_db_tar` with the same default Standard-16 tar.gz. Warns if `params.kraken2_db` is set and `--kraken2_db_tar` is not.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added
