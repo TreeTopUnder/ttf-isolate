@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,7 @@ import tarfile
 import tempfile
 import urllib.request
 from pathlib import Path
+from urllib.parse import urljoin
 
 DBS = {
     "kraken2": {
@@ -55,8 +57,9 @@ DBS = {
     },
     "amrfinderplus": {
         "version": "2026-10-29.1",
+        "major": "4.2",
         "filename": "amrfinderplus-2026-10-29.1.tar.gz",
-        "source": "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/latest/",
+        "source": "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1/",
         "licence": "NCBI public domain / US government work",
         "amrfinder_dir": True,
     },
@@ -128,34 +131,91 @@ def pack_directory(src: Path, dest: Path, inner_name: str) -> None:
         tar.add(src, arcname=inner_name)
 
 
+_HREF_RE = re.compile(r"""href=["']([^"']+)["']""", re.IGNORECASE)
+
+
+def is_relative_ftp_file(href: str) -> bool:
+    """True for a filename in the current FTP directory listing.
+
+    NCBI directory pages include an absolute Parent Directory path and an
+    HHS vulnerability-disclosure footer. Those must not be downloaded.
+    """
+    name = (href or "").strip()
+    if not name or name.startswith("#") or name.startswith("?"):
+        return False
+    if name.endswith("/"):
+        return False
+    lower = name.lower()
+    if lower.startswith(("http://", "https://", "ftp://", "mailto:")):
+        return False
+    if "://" in name:
+        return False
+    if name.startswith("/") or name.startswith("../"):
+        return False
+    if "/" in name or "\\" in name:
+        return False
+    if lower == "parent directory":
+        return False
+    return True
+
+
+def relative_ftp_files(html: str) -> list[str]:
+    seen: list[str] = []
+    for match in _HREF_RE.finditer(html):
+        href = match.group(1)
+        if is_relative_ftp_file(href) and href not in seen:
+            seen.append(href)
+    return seen
+
+
+def amrfinder_db_has_indexes(db_dir: Path) -> bool:
+    """BLAST protein, BLAST nucleotide, and HMMER indexes NCBI ships after amrfinder_index."""
+    db_dir = Path(db_dir)
+    return (
+        any(db_dir.glob("AMRProt*.p*"))
+        and any(db_dir.glob("AMR_DNA-*.n*"))
+        and any(db_dir.glob("AMR.LIB.h3*"))
+    )
+
+
+def index_amrfinder_db(db_dir: Path) -> None:
+    """Build BLAST/HMM indexes so the packed archive is runnable, not just raw NCBI files."""
+    db_dir = Path(db_dir)
+    if amrfinder_db_has_indexes(db_dir):
+        print(f"AMRFinderPlus BLAST/HMM indexes already present in {db_dir}", file=sys.stderr)
+        return
+    indexer = shutil.which("amrfinder_index")
+    if indexer:
+        run([indexer, str(db_dir)])
+    else:
+        updater = shutil.which("amrfinder_update")
+        if not updater:
+            raise SystemExit(
+                "AMRFinderPlus BLAST/HMM indexes are missing and neither amrfinder_index "
+                "nor amrfinder_update is on PATH. Install ncbi-amrfinderplus and rerun."
+            )
+        run([updater, "-d", str(db_dir)])
+    if not amrfinder_db_has_indexes(db_dir):
+        raise SystemExit(
+            f"Indexing finished but BLAST/HMM indexes are still missing in {db_dir} "
+            "(expected AMRProt*.p*, AMR_DNA-*.n*, AMR.LIB.h3*)"
+        )
+
+
 def pack_amrfinder(url: str, dest: Path, work: Path) -> None:
-    """Mirror the NCBI latest/ directory and tar it."""
+    """Mirror relative files from a pinned NCBI version folder and index them."""
     listing_dir = work / "amrfinderplus"
-    listing_dir.mkdir(parents=True)
-    # Fetch directory listing and download files (not subdirs).
-    with urllib.request.urlopen(url) as response:
+    listing_dir.mkdir(parents=True, exist_ok=True)
+    listing_url = url if url.endswith("/") else f"{url}/"
+    with urllib.request.urlopen(listing_url) as response:
         html = response.read().decode("utf-8", errors="replace")
-    names = sorted(set(re_hrefs(html)))
-    files = [
-        name
-        for name in names
-        if name
-        and not name.startswith("?")
-        and not name.startswith("/")
-        and not name.endswith("/")
-        and name not in {"Parent Directory"}
-    ]
+    files = relative_ftp_files(html)
     if not files:
-        raise SystemExit(f"No files listed at {url}")
+        raise SystemExit(f"No relative file links found at {listing_url}")
     for name in files:
-        download(url.rstrip("/") + "/" + name, listing_dir / name)
+        download(urljoin(listing_url, name), listing_dir / name)
+    index_amrfinder_db(listing_dir)
     pack_directory(listing_dir, dest, "amrfinderplus")
-
-
-def re_hrefs(html: str) -> list[str]:
-    import re
-
-    return re.findall(r'href="([^"]+)"', html)
 
 
 def extract_archive(archive: Path, dest: Path) -> None:

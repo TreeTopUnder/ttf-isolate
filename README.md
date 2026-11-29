@@ -180,7 +180,7 @@ Standard `nf-core/modules` (see `modules.json`):
 - `nf-core/kleborate`
 - `nf-core/chewbbaca/allelecall`
 
-Local helpers: `STAGE_ASSEMBLY`, `PARSE_KRAKEN2`, `COLLATE_TYPING`, `COLLATE_ISOLATE_SUMMARY`, `AMR_ADD_SAMPLE`, `DUMP_VERSIONS`, `BUILD_DBS`.
+Local helpers: `STAGE_ASSEMBLY`, `PARSE_KRAKEN2`, `INDEX_AMRFINDER`, `COLLATE_TYPING`, `COLLATE_ISOLATE_SUMMARY`, `AMR_ADD_SAMPLE`, `DUMP_VERSIONS`, `BUILD_DBS`.
 
 Kraken 2 and Bakta stay per-sample because the nf-core CLIs take one isolate. When CheckM2 is enabled it natively accepts multiple FASTA files; those are collected so the Diamond DB is staged once per run.
 

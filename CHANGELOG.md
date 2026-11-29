@@ -16,6 +16,11 @@ All notable changes to `ttf-isolate` are documented in this file.
 - `bin/build_dbs.py` packs chewBBACA schemes (local only; does not upload to S3).
 - Stub binaries and tiny fixture schemes so CI stays offline.
 
+### Fixed
+
+- `bin/build_dbs.py` mirrors the pinned NCBI AMRFinderPlus folder `database/<major>/<version>/` (not `latest/`) and downloads only relative file links, so the HHS footer URL is not fetched. The packer then runs `amrfinder_index` so the archive includes BLAST and HMM indexes.
+- INDEX_AMRFINDER indexes an unpacked AMRFinderPlus DB when BLAST/HMM indexes are missing, so a raw NCBI layout still runs.
+
 ### Notes
 
 - Typing covers Listeria monocytogenes, Salmonella enterica, Escherichia coli, and Klebsiella pneumoniae. Enterobacter, Campylobacter, and S. aureus remain MLST/AMRFinderPlus-only.

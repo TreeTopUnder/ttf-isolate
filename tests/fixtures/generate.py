@@ -72,10 +72,35 @@ def main() -> None:
             "bakta.db": b"stub",
         },
     )
+    # Raw NCBI layout: sequences/TSVs only, no BLAST/HMM indexes.
     write_tar(
         DBS / "amrfinderplus.tar.gz",
         {
             "AMRProt": b"stub",
+            "AMR.LIB": b"stub",
+            "AMRProt.fa": b">stub\nM\n",
+            "AMR_DNA-Escherichia.fa": b">stub\nATG\n",
+            "version.txt": b"2026-10-29.1\n",
+        },
+    )
+    # Pre-indexed layout: BLAST protein, BLAST nucleotide, and HMMER indexes present.
+    write_tar(
+        DBS / "amrfinderplus_indexed.tar.gz",
+        {
+            "AMRProt": b"stub",
+            "AMR.LIB": b"stub",
+            "AMRProt.fa": b">stub\nM\n",
+            "AMR_DNA-Escherichia.fa": b">stub\nATG\n",
+            "AMRProt.phr": b"stub",
+            "AMRProt.pin": b"stub",
+            "AMRProt.psq": b"stub",
+            "AMR_DNA-Escherichia.nin": b"stub",
+            "AMR_DNA-Escherichia.nhr": b"stub",
+            "AMR_DNA-Escherichia.nsq": b"stub",
+            "AMR.LIB.h3m": b"stub",
+            "AMR.LIB.h3i": b"stub",
+            "AMR.LIB.h3f": b"stub",
+            "AMR.LIB.h3p": b"stub",
             "version.txt": b"2026-10-29.1\n",
         },
     )
@@ -117,6 +142,27 @@ if [[ " $* " == *" --database_version "* ]]; then
     exit 0
 fi
 echo "4.2.7"
+exit 0
+""",
+    )
+    write_stub(
+        "amrfinder_index",
+        """
+dir="${1:-.}"
+if [[ ! -d "$dir" ]]; then
+    echo "amrfinder_index: not a directory: $dir" >&2
+    exit 1
+fi
+touch "$dir/AMRProt.phr" "$dir/AMRProt.pin" "$dir/AMRProt.psq"
+if compgen -G "$dir/AMR_DNA-"*.fa > /dev/null; then
+    for fa in "$dir"/AMR_DNA-*.fa; do
+        base="${fa%.fa}"
+        touch "${base}.nin" "${base}.nhr" "${base}.nsq"
+    done
+else
+    touch "$dir/AMR_DNA-Escherichia.nin"
+fi
+touch "$dir/AMR.LIB.h3m" "$dir/AMR.LIB.h3i" "$dir/AMR.LIB.h3f" "$dir/AMR.LIB.h3p"
 exit 0
 """,
     )

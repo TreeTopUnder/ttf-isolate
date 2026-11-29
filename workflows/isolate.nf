@@ -23,6 +23,7 @@ include { UNTAR as UNTAR_AMRFINDER } from '../modules/nf-core/untar/main'
 include { UNTAR as UNTAR_CGMLST_LISTERIA } from '../modules/nf-core/untar/main'
 include { UNTAR as UNTAR_CGMLST_SALMONELLA } from '../modules/nf-core/untar/main'
 include { STAGE_ASSEMBLY } from '../modules/local/stage_assembly/main'
+include { INDEX_AMRFINDER } from '../modules/local/index_amrfinder/main'
 include { PARSE_KRAKEN2 } from '../modules/local/parse_kraken2/main'
 include { COLLATE_TYPING } from '../modules/local/collate_typing/main'
 include { COLLATE_ISOLATE_SUMMARY } from '../modules/local/collate_summary/main'
@@ -124,8 +125,13 @@ workflow TTF_ISOLATE {
         .collect()
         .map { dirs -> dirs[0] }
 
-    ch_amrfinder_db = UNTAR_AMRFINDER.out.untar
-        .map { _meta, dir -> dir }
+    INDEX_AMRFINDER(
+        UNTAR_AMRFINDER.out.untar
+            .map { _meta, dir -> dir }
+            .collect()
+            .map { dirs -> dirs[0] }
+    )
+    ch_amrfinder_db = INDEX_AMRFINDER.out.db
         .collect()
         .map { dirs -> dirs[0] }
 

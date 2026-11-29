@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "bin"
@@ -427,6 +428,8 @@ class BuildDbsTests(unittest.TestCase):
         self.assertIn("checkm2-1.1.0.tar.gz", proc.stdout)
         self.assertIn("bakta-light-6.0.tar.gz", proc.stdout)
         self.assertIn("amrfinderplus-2026-10-29.1.tar.gz", proc.stdout)
+        self.assertIn("/database/4.2/2026-10-29.1/", proc.stdout)
+        self.assertNotIn("/database/latest/", proc.stdout)
         self.assertIn("cgMLST1748-moura2016.tar.gz", proc.stdout)
         self.assertIn("enterobase_senterica-cgmlst_v2.tar.gz", proc.stdout)
         self.assertIn("chewbbaca/cgMLST1748/moura2016", proc.stdout)
@@ -437,6 +440,121 @@ class BuildDbsTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
+
+
+class AmrfinderPackTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        sys.path.insert(0, str(BIN))
+        import build_dbs as build_dbs_mod
+
+        cls.build_dbs = build_dbs_mod
+
+    def setUp(self) -> None:
+        self.tmpdir = Path(tempfile.mkdtemp(prefix="ttf-amrfinder-"))
+        self.addCleanup(shutil.rmtree, self.tmpdir, True)
+
+    def test_relative_ftp_files_skips_footer_and_dirs(self) -> None:
+        html = """<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 3.2 Final//EN">
+<html>
+ <head>
+  <title>Index of /pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1</title>
+ </head>
+ <body>
+<h1>Index of /pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1</h1>
+<pre>Name                                                       Last modified      Size  <hr><a href="/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/">Parent Directory</a>                                                                -
+<a href="allele_counts_by_year/">allele_counts_by_year/</a>                                     2026-11-02 09:30    -
+<a href="changelogs/">changelogs/</a>                                                2026-11-02 09:30    -
+<a href="AMR.LIB">AMR.LIB</a>                                                    2026-11-02 09:30  105M
+<a href="AMRProt.fa">AMRProt.fa</a>                                                 2026-11-02 09:30  4.5M
+<a href="AMR_DNA-Escherichia.fa">AMR_DNA-Escherichia.fa</a>                                     2026-11-02 09:30  7.6K
+<a href="version.txt">version.txt</a>                                                2026-11-02 09:30   12
+<hr></pre>
+<a href="https://www.hhs.gov/vulnerability-disclosure-policy/index.html">HHS Vulnerability Disclosure</a>
+"""
+        files = self.build_dbs.relative_ftp_files(html)
+        self.assertEqual(
+            files,
+            ["AMR.LIB", "AMRProt.fa", "AMR_DNA-Escherichia.fa", "version.txt"],
+        )
+
+    def test_amrfinder_db_has_indexes_raw_and_indexed(self) -> None:
+        raw = self.tmpdir / "raw"
+        raw.mkdir()
+        (raw / "AMRProt").write_text("stub")
+        (raw / "AMR.LIB").write_text("stub")
+        (raw / "version.txt").write_text("2026-10-29.1\n")
+        self.assertFalse(self.build_dbs.amrfinder_db_has_indexes(raw))
+        indexed = self.tmpdir / "indexed"
+        indexed.mkdir()
+        (indexed / "AMRProt.phr").write_text("")
+        (indexed / "AMR_DNA-Escherichia.nin").write_text("")
+        (indexed / "AMR.LIB.h3m").write_text("")
+        self.assertTrue(self.build_dbs.amrfinder_db_has_indexes(indexed))
+
+    def test_index_amrfinder_db_calls_amrfinder_index(self) -> None:
+        raw = self.tmpdir / "raw"
+        raw.mkdir()
+        (raw / "AMR.LIB").write_text("stub")
+
+        def fake_run(cmd, cwd=None):
+            (raw / "AMRProt.phr").write_text("")
+            (raw / "AMR_DNA-Escherichia.nin").write_text("")
+            (raw / "AMR.LIB.h3m").write_text("")
+
+        with (
+            patch.object(
+                self.build_dbs.shutil,
+                "which",
+                side_effect=lambda name: "/usr/bin/amrfinder_index" if name == "amrfinder_index" else None,
+            ),
+            patch.object(self.build_dbs, "run", side_effect=fake_run) as run,
+        ):
+            self.build_dbs.index_amrfinder_db(raw)
+            run.assert_called_once_with(["/usr/bin/amrfinder_index", str(raw)])
+        self.assertTrue(self.build_dbs.amrfinder_db_has_indexes(raw))
+
+    def test_index_amrfinder_db_skips_when_indexed(self) -> None:
+        indexed = self.tmpdir / "indexed"
+        indexed.mkdir()
+        (indexed / "AMRProt.phr").write_text("")
+        (indexed / "AMR_DNA-Escherichia.nin").write_text("")
+        (indexed / "AMR.LIB.h3m").write_text("")
+        with patch.object(self.build_dbs, "run") as run:
+            self.build_dbs.index_amrfinder_db(indexed)
+            run.assert_not_called()
+
+    def test_pack_amrfinder_downloads_relative_files_only(self) -> None:
+        html = (
+            '<a href="/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/">Parent Directory</a>'
+            '<a href="allele_counts_by_year/">allele_counts_by_year/</a>'
+            '<a href="AMR.LIB">AMR.LIB</a>'
+            '<a href="version.txt">version.txt</a>'
+            '<a href="https://www.hhs.gov/vulnerability-disclosure-policy/index.html">HHS Vulnerability Disclosure</a>'
+        )
+        cm = MagicMock()
+        cm.read.return_value = html.encode()
+        cm.__enter__.return_value = cm
+        cm.__exit__.return_value = False
+
+        def fake_download(url, dest):
+            Path(dest).write_bytes(b"x")
+
+        dest = self.tmpdir / "out.tar.gz"
+        work = self.tmpdir / "work"
+        url = "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1/"
+        with (
+            patch.object(self.build_dbs.urllib.request, "urlopen", return_value=cm),
+            patch.object(self.build_dbs, "download", side_effect=fake_download) as download,
+            patch.object(self.build_dbs, "index_amrfinder_db") as index_db,
+            patch.object(self.build_dbs, "pack_directory"),
+        ):
+            self.build_dbs.pack_amrfinder(url, dest, work)
+            urls = [call.args[0] for call in download.call_args_list]
+        self.assertEqual(urls, [url + "AMR.LIB", url + "version.txt"])
+        self.assertFalse(any("hhs.gov" in item for item in urls))
+        self.assertFalse(any("latest" in item for item in urls))
+        index_db.assert_called_once()
 
 
 class SchemaTests(unittest.TestCase):
@@ -545,6 +663,11 @@ class SchemaTests(unittest.TestCase):
         self.assertNotIn("s3://codonyat/refdb/public/checkm2/", databases)
         self.assertIn("bring your own", readme.lower())
         self.assertIn("not provided by treetopflow", databases.lower())
+        self.assertIn(
+            "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1/",
+            databases,
+        )
+        self.assertIn("INDEX_AMRFINDER", databases)
 
     def test_output_schema_columns(self) -> None:
         summary = json.loads((ROOT / "schemas" / "isolate_summary.schema.json").read_text())

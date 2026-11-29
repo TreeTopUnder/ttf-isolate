@@ -9,6 +9,7 @@ nextflow_pipeline {
 
         when {
             params {
+                // Default amrfinderplus.tar.gz is a raw NCBI layout (no BLAST/HMM indexes).
                 outdir = "$outputDir"
             }
         }
@@ -76,6 +77,24 @@ nextflow_pipeline {
             def body = path("$outputDir/results/isolate_summary.tsv").text
             assert body.contains("ERR022075")
             assert body.contains("SRR1966441")
+        }
+    }
+
+    test("stub-run with pre-indexed AMRFinderPlus DB") {
+        options "-stub-run"
+
+        when {
+            params {
+                outdir = "$outputDir"
+                amrfinder_db = "${projectDir}/tests/fixtures/dbs/amrfinderplus_indexed.tar.gz"
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert path("$outputDir/results/amr.tsv").exists()
+            assert path("$outputDir/amrfinderplus/ERR022075.tsv").exists()
+            assert path("$outputDir/amrfinderplus/SRR1966441.tsv").exists()
         }
     }
 

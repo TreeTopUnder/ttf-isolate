@@ -71,11 +71,11 @@ CheckM2 is **not** part of the default database set and is **not provided by Tre
 |---|---|
 | Param | `--amrfinder_db` |
 | Default | `s3://codonyat/refdb/public/amrfinderplus/2026-10-29.1/amrfinderplus-2026-10-29.1.tar.gz` |
-| Source | https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/latest/ (pin a dated snapshot when packaging) |
-| Version | `2026-10-29.1` |
+| Source | https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1/ |
+| Version | `2026-10-29.1` (AMRFinderPlus database major `4.2`, matching software 4.2.7) |
 | Licence | NCBI public domain / US government work. AMRFinderPlus software is Apache-2.0. |
-| Refresh | NCBI updates this database frequently (often weekly). Re-pack a dated snapshot; do not float `latest` in production params. |
-| Notes | `--organism` is set from `assets/species_map.tsv` when the species is known. The nf-core module accepts an unpacked directory or a `.gz` archive; this pipeline always untars first. |
+| Refresh | NCBI updates this database frequently (often weekly). Re-pack the dated folder `database/<major>/<version>/`; do not float `latest/` (that listing also includes an HHS footer link that is not a database file). |
+| Notes | `--organism` is set from `assets/species_map.tsv` when the species is known. NCBI's version folder is raw (`AMR.LIB`, `AMRProt.fa`, `AMR_DNA-*.fa`, TSVs). `bin/build_dbs.py` downloads only relative files from that folder and runs `amrfinder_index` (fallback `amrfinder_update -d`) so the tar.gz ships BLAST (`AMRProt*.p*`, `AMR_DNA-*.n*`) and HMM (`AMR.LIB.h3*`) indexes. INDEX_AMRFINDER indexes an unpacked raw layout at runtime if those files are missing. The nf-core module accepts an unpacked directory or a `.gz` archive; this pipeline always untars first. |
 
 ## chewBBACA cgMLST schemes
 
