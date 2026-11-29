@@ -186,4 +186,4 @@ Kraken 2 and Bakta stay per-sample because the nf-core CLIs take one isolate. Wh
 
 ## License
 
-MIT. nf-core modules retain their upstream MIT license. fastp, Shovill, QUAST, CheckM2, Kraken 2, Bakta, mlst, AMRFinderPlus, hAMRonization, LisSero, SISTR, SeqSero2, ECTyper, Kleborate, chewBBACA, and MultiQC retain their respective licenses. Database licences are listed in [docs/databases.md](docs/databases.md).
+MIT. nf-core modules retain their upstream MIT license. fastp, Shovill, QUAST, CheckM2, Kraken 2, Bakta, mlst, AMRFinderPlus, hAMRonization, LisSero, SISTR, SeqSero2, ECTyper, Kleborate, chewBBACA, and MultiQC retain their respective licenses (Bakta software is GPL-3.0). Database licences — including Bakta DB 6.0 CC-BY 4.0 — are listed in [docs/databases.md](docs/databases.md).

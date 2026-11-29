@@ -18,6 +18,8 @@ All notable changes to `ttf-isolate` are documented in this file.
 
 ### Fixed
 
+- Correct the Bakta database 6.0 licence to CC-BY 4.0 (Zenodo 10.5281/zenodo.14916843 was documented as CC-BY-NC). Add a licence/attribution table in `docs/databases.md`.
+- AMRFinderPlus software and database are public domain (US Government work, NCBI), not Apache-2.0.
 - `bin/build_dbs.py` mirrors the pinned NCBI AMRFinderPlus folder `database/<major>/<version>/` (not `latest/`) and downloads only relative file links, so the HHS footer URL is not fetched. The packer then runs `amrfinder_index` so the archive includes BLAST and HMM indexes.
 - INDEX_AMRFINDER indexes an unpacked AMRFinderPlus DB when BLAST/HMM indexes are missing, so a raw NCBI layout still runs.
 - Default v0.2.0 run does not stage unpublished chewBBACA scheme archives. `--cgmlst_listeria` and `--cgmlst_salmonella` default to unset; chewBBACA is skipped per species with a warning and typing TSV cgMLST columns as `NA`.
