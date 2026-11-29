@@ -31,10 +31,10 @@ The default isolate run needs Kraken 2, Bakta, and AMRFinderPlus. CheckM2 is opt
 |---|---|---|
 | Kraken 2 Standard-16 | Index files: no additional restrictions from the Ben Langmead index collection. Underlying NCBI RefSeq/UniVec sequences retain NCBI terms. Kraken 2 software is MIT. | https://benlangmead.github.io/aws-indexes/k2 ([data licensing](https://benlangmead.github.io/aws-indexes/licensing)) |
 | Bakta DB 6.0 | CC-BY 4.0. Bakta software is GPL-3.0. Component databases bundled inside Bakta (for example VFDB, ISFinder) keep their own terms; see those sources. | https://doi.org/10.5281/zenodo.14916843 |
-| NCBI AMRFinderPlus DB | Public domain (US Government work). AMRFinderPlus software is Apache-2.0. | https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/ |
+| NCBI AMRFinderPlus DB | Public domain (US Government work, NCBI). Covers software and database. | https://github.com/ncbi/amr/blob/master/LICENSE · https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/ |
 | chewBBACA schemes (Chewie-NS) | see source. Chewie-NS software is GPLv3; scheme-data licence is not stated on the site. | https://chewbbaca.online/about |
 | chewBBACA schemes (EnteroBase) | see source (EnteroBase terms of use). chewBBACA software is GPL-3.0. | https://enterobase.readthedocs.io/en/latest/enterobase-terms-of-use.html |
-| CheckM2 Diamond DB (optional) | CC-BY 4.0 | https://doi.org/10.5281/zenodo.14897628 |
+| CheckM2 Diamond DB (optional) | CC-BY 4.0. CheckM2 software is GPL-3.0. | https://doi.org/10.5281/zenodo.14897628 |
 
 This summary is not legal advice. Check the linked source if you need a definitive statement.
 
@@ -61,7 +61,7 @@ CheckM2 is **not** part of the default database set and is **not provided by Tre
 | Provided by TreeTopFlow | No. Bring your own if you enable CheckM2. |
 | Upstream source (for a local pack) | https://zenodo.org/records/14897628/files/checkm2_database.tar.gz?download=1 (DOI [10.5281/zenodo.14897628](https://doi.org/10.5281/zenodo.14897628)) |
 | Version | CheckM2 Diamond uniref100.KO, packaged with CheckM2 1.1.0 |
-| Licence | CC-BY-4.0 (Zenodo record) |
+| Licence | CC-BY 4.0 (Zenodo record). CheckM2 software is GPL-3.0. |
 | Notes | The pipeline locates the `.dmnd` file inside the unpacked tree and sets `CHECKM2DB` (skips CheckM2's hardcoded checksum, which also allows the CI stub DB). All isolates in a run are collected into one CheckM2 task. Routed to `--large_queue`. When skipped, `isolate_summary.tsv` still has `checkm2_completeness` and `checkm2_contamination` as `NA`. |
 
 ## Bakta
@@ -86,7 +86,7 @@ CheckM2 is **not** part of the default database set and is **not provided by Tre
 | Default | `s3://codonyat/refdb/public/amrfinderplus/2026-10-29.1/amrfinderplus-2026-10-29.1.tar.gz` |
 | Source | https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1/ |
 | Version | `2026-10-29.1` (AMRFinderPlus database major `4.2`, matching software 4.2.7) |
-| Licence | NCBI public domain / US government work. AMRFinderPlus software is Apache-2.0. |
+| Licence | Public domain (US Government work, NCBI). Covers software and database ([LICENSE](https://github.com/ncbi/amr/blob/master/LICENSE)). |
 | Refresh | NCBI updates this database frequently (often weekly). Re-pack the dated folder `database/<major>/<version>/`; do not float `latest/` (that listing also includes an HHS footer link that is not a database file). |
 | Notes | `--organism` is set from `assets/species_map.tsv` when the species is known. NCBI's version folder is raw (`AMR.LIB`, `AMRProt.fa`, `AMR_DNA-*.fa`, TSVs). `bin/build_dbs.py` downloads only relative files from that folder and runs `amrfinder_index` (fallback `amrfinder_update -d`) so the tar.gz ships BLAST (`AMRProt*.p*`, `AMR_DNA-*.n*`) and HMM (`AMR.LIB.h3*`) indexes. INDEX_AMRFINDER indexes an unpacked raw layout at runtime if those files are missing. The nf-core module accepts an unpacked directory or a `.gz` archive; this pipeline always untars first. |
 

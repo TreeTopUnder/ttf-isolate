@@ -60,7 +60,7 @@ DBS = {
         "major": "4.2",
         "filename": "amrfinderplus-2026-10-29.1.tar.gz",
         "source": "https://ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/4.2/2026-10-29.1/",
-        "licence": "NCBI public domain / US government work",
+        "licence": "Public domain (US Government work, NCBI)",
         "amrfinder_dir": True,
     },
     "chewbbaca_cgMLST1748": {
