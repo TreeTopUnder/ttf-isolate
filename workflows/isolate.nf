@@ -8,13 +8,23 @@ include { MLST } from '../modules/nf-core/mlst/main'
 include { AMRFINDERPLUS_RUN } from '../modules/nf-core/amrfinderplus/run/main'
 include { HAMRONIZATION_AMRFINDERPLUS } from '../modules/nf-core/hamronization/amrfinderplus/main'
 include { HAMRONIZATION_SUMMARIZE } from '../modules/nf-core/hamronization/summarize/main'
+include { LISSERO } from '../modules/nf-core/lissero/main'
+include { SISTR } from '../modules/nf-core/sistr/main'
+include { SEQSERO2 } from '../modules/nf-core/seqsero2/main'
+include { ECTYPER } from '../modules/nf-core/ectyper/main'
+include { KLEBORATE } from '../modules/nf-core/kleborate/main'
+include { CHEWBBACA_ALLELECALL as CHEWBBACA_LISTERIA } from '../modules/nf-core/chewbbaca/allelecall/main'
+include { CHEWBBACA_ALLELECALL as CHEWBBACA_SALMONELLA } from '../modules/nf-core/chewbbaca/allelecall/main'
 include { MULTIQC } from '../modules/nf-core/multiqc/main'
 include { UNTAR as UNTAR_KRAKEN2 } from '../modules/nf-core/untar/main'
 include { UNTAR as UNTAR_CHECKM2 } from '../modules/nf-core/untar/main'
 include { UNTAR as UNTAR_BAKTA } from '../modules/nf-core/untar/main'
 include { UNTAR as UNTAR_AMRFINDER } from '../modules/nf-core/untar/main'
+include { UNTAR as UNTAR_CGMLST_LISTERIA } from '../modules/nf-core/untar/main'
+include { UNTAR as UNTAR_CGMLST_SALMONELLA } from '../modules/nf-core/untar/main'
 include { STAGE_ASSEMBLY } from '../modules/local/stage_assembly/main'
 include { PARSE_KRAKEN2 } from '../modules/local/parse_kraken2/main'
+include { COLLATE_TYPING } from '../modules/local/collate_typing/main'
 include { COLLATE_ISOLATE_SUMMARY } from '../modules/local/collate_summary/main'
 include { AMR_ADD_SAMPLE } from '../modules/local/amr_add_sample/main'
 include { DUMP_VERSIONS } from '../modules/local/dump_versions/main'
@@ -30,11 +40,18 @@ def applySpeciesRow(meta, tsv) {
         updated.species = row.species ?: updated.species_user ?: ''
         updated.amrfinder_organism = row.amrfinder_organism ?: ''
         updated.mlst_scheme = row.mlst_scheme ?: ''
+        updated.serotyper = row.serotyper ?: ''
+        updated.cgmlst_scheme = row.cgmlst_scheme ?: ''
         updated.species_fraction = row.species_fraction ?: ''
         updated.contamination_flag = row.contamination_flag ?: ''
         updated.species_source = row.species_source ?: ''
     }
     return updated
+}
+
+def hasTypingTool(meta, tool) {
+    def raw = meta instanceof Map ? (meta.serotyper ?: '') : ''
+    return raw.tokenize(',').collect { it.trim().toLowerCase() }.contains(tool.toString().toLowerCase())
 }
 
 def findDbFile(dir, suffix) {
@@ -64,9 +81,19 @@ workflow TTF_ISOLATE {
     ch_bakta_archive
     ch_amrfinder_archive
     ch_species_map
+    ch_cgmlst_listeria_archive
+    ch_cgmlst_salmonella_archive
 
     main:
+    def skipLissero    = RefPaths.truthyParam(params.skip_lissero)
+    def skipSistr      = RefPaths.truthyParam(params.skip_sistr)
+    def skipSeqsero2   = RefPaths.truthyParam(params.skip_seqsero2)
+    def skipEctyper    = RefPaths.truthyParam(params.skip_ectyper)
+    def skipKleborate  = RefPaths.truthyParam(params.skip_kleborate)
+    def skipCgmlst     = RefPaths.truthyParam(params.skip_cgmlst)
+
     ch_multiqc_files = Channel.empty()
+    ch_optional_typing = Channel.fromPath("${projectDir}/assets/empty.keep")
 
     FASTP(
         ch_input.map { meta, reads -> [meta, reads, []] },
@@ -183,11 +210,74 @@ workflow TTF_ISOLATE {
     HAMRONIZATION_SUMMARIZE(ch_hamr_reports, 'tsv')
     AMR_ADD_SAMPLE(HAMRONIZATION_SUMMARIZE.out.tsv)
 
+    LISSERO(
+        ch_typed_assembly.filter { meta, _fasta -> !skipLissero && hasTypingTool(meta, 'lissero') }
+    )
+    SISTR(
+        ch_typed_assembly.filter { meta, _fasta -> !skipSistr && hasTypingTool(meta, 'sistr') }
+    )
+    SEQSERO2(
+        ch_typed_assembly.filter { meta, _fasta -> !skipSeqsero2 && hasTypingTool(meta, 'seqsero2') }
+    )
+    ECTYPER(
+        ch_typed_assembly.filter { meta, _fasta -> !skipEctyper && hasTypingTool(meta, 'ectyper') }
+    )
+    KLEBORATE(
+        ch_typed_assembly.filter { meta, _fasta -> !skipKleborate && hasTypingTool(meta, 'kleborate') }
+    )
+
+    ch_optional_typing = ch_optional_typing
+        .mix(LISSERO.out.tsv.map { _meta, tsv -> tsv })
+        .mix(SISTR.out.tsv.map { _meta, tsv -> tsv })
+        .mix(SEQSERO2.out.tsv.map { _meta, tsv -> tsv })
+        .mix(ECTYPER.out.tsv.map { _meta, tsv -> tsv })
+        .mix(KLEBORATE.out.txt.map { _meta, txt -> txt })
+
+    if (!skipCgmlst) {
+        UNTAR_CGMLST_LISTERIA(ch_cgmlst_listeria_archive)
+        UNTAR_CGMLST_SALMONELLA(ch_cgmlst_salmonella_archive)
+
+        ch_scheme_listeria = UNTAR_CGMLST_LISTERIA.out.untar
+        ch_scheme_salmonella = UNTAR_CGMLST_SALMONELLA.out.untar
+
+        CHEWBBACA_LISTERIA(
+            ch_typed_assembly
+                .filter { meta, _fasta -> (meta.cgmlst_scheme ?: '') == 'cgMLST1748' }
+                .map { _meta, fasta -> fasta }
+                .collect()
+                .filter { files -> files.size() > 0 }
+                .map { files -> [[id: 'cgMLST1748'], files] },
+            ch_scheme_listeria
+        )
+        CHEWBBACA_SALMONELLA(
+            ch_typed_assembly
+                .filter { meta, _fasta -> (meta.cgmlst_scheme ?: '') == 'enterobase_senterica' }
+                .map { _meta, fasta -> fasta }
+                .collect()
+                .filter { files -> files.size() > 0 }
+                .map { files -> [[id: 'enterobase_senterica'], files] },
+            ch_scheme_salmonella
+        )
+
+        ch_optional_typing = ch_optional_typing
+            .mix(CHEWBBACA_LISTERIA.out.alleles.map { _meta, tsv -> tsv })
+            .mix(CHEWBBACA_LISTERIA.out.stats.map { _meta, tsv -> tsv })
+            .mix(CHEWBBACA_SALMONELLA.out.alleles.map { _meta, tsv -> tsv })
+            .mix(CHEWBBACA_SALMONELLA.out.stats.map { _meta, tsv -> tsv })
+    }
+
+    COLLATE_TYPING(
+        PARSE_KRAKEN2.out.tsv.map { _meta, tsv -> tsv }.collect(),
+        ch_optional_typing.collect()
+    )
+
     COLLATE_ISOLATE_SUMMARY(
         PARSE_KRAKEN2.out.tsv.map { _meta, tsv -> tsv }.collect(),
         QUAST.out.tsv.map { _meta, tsv -> tsv }.collect(),
         ch_checkm2_tsv,
-        MLST.out.tsv.map { _meta, tsv -> tsv }.collect()
+        MLST.out.tsv.map { _meta, tsv -> tsv }.collect(),
+        COLLATE_TYPING.out.serotype,
+        COLLATE_TYPING.out.summary
     )
 
     ch_topic_versions = channel.topic('versions')
@@ -222,4 +312,7 @@ workflow TTF_ISOLATE {
     emit:
     summary = COLLATE_ISOLATE_SUMMARY.out.tsv
     amr     = AMR_ADD_SAMPLE.out.tsv
+    serotype = COLLATE_TYPING.out.serotype
+    cgmlst_alleles = COLLATE_TYPING.out.alleles
+    cgmlst_summary = COLLATE_TYPING.out.summary
 }

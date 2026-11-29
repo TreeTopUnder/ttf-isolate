@@ -24,17 +24,22 @@ def helpMessage() {
           --bakta_db_type     light | full (default: light)
           --kraken2_db        Kraken2 Standard-16 tar.gz
           --skip_checkm2      Skip CheckM2 (default: true). CheckM2 is optional.
-          --checkm2_db        CheckM2 DB tar.gz (required when --skip_checkm2 false)
+          --checkm2_db        CheckM2 DB tar.gz (required when --skip_checkm2 false; bring your own)
+          --cgmlst_listeria   Listeria cgMLST1748 (Pasteur/Moura) chewBBACA scheme tar.gz
+          --cgmlst_salmonella Salmonella Enterobase-style cgMLST chewBBACA scheme tar.gz
 
         Species / contamination:
-          --species_map       TSV mapping species -> amrfinder organism, mlst scheme
+          --species_map       TSV mapping species -> amrfinder organism, mlst scheme, serotyper, cgMLST scheme
           --min_species_fraction     Kraken2 top-species fraction gate (default: 0.90)
           --max_secondary_fraction   Secondary species fraction gate (default: 0.10)
+
+        Skip flags:
+          --skip_lissero --skip_sistr --skip_seqsero2 --skip_ectyper --skip_kleborate --skip_cgmlst
 
         Optional:
           --build_dbs         Run the DB packaging helper instead of the isolate workflow
           --build_dbs_outdir  Local directory for packaged tar.gz + md5 sidecars
-          --build_dbs_only    Comma-separated subset of kraken2,checkm2,bakta_light,bakta_full,amrfinderplus
+          --build_dbs_only    Comma-separated subset of kraken2,checkm2,bakta_light,bakta_full,amrfinderplus,chewbbaca_cgMLST1748,chewbbaca_enterobase_senterica
         """.stripIndent()
     )
 }
@@ -144,13 +149,25 @@ workflow {
             ? Channel.of([[id: 'checkm2_db'], checkm2_db_file])
             : Channel.empty()
 
+        def skip_cgmlst = RefPaths.truthyParam(params.skip_cgmlst)
+        if (!skip_cgmlst) {
+            if (!params.cgmlst_listeria) {
+                error "Missing required parameter --cgmlst_listeria (or set --skip_cgmlst)"
+            }
+            if (!params.cgmlst_salmonella) {
+                error "Missing required parameter --cgmlst_salmonella (or set --skip_cgmlst)"
+            }
+        }
+
         TTF_ISOLATE(
             ch_input,
             Channel.of([[id: 'kraken2_db'], asRefFile(params.kraken2_db)]),
             ch_checkm2_archive,
             Channel.of([[id: 'bakta_db'], asRefFile(bakta_db_path)]),
             Channel.of([[id: 'amrfinder_db'], asRefFile(params.amrfinder_db)]),
-            ch_species_map
+            ch_species_map,
+            skip_cgmlst ? Channel.empty() : Channel.of([[id: 'cgMLST1748'], asRefFile(params.cgmlst_listeria)]),
+            skip_cgmlst ? Channel.empty() : Channel.of([[id: 'enterobase_senterica'], asRefFile(params.cgmlst_salmonella)])
         )
     }
 }

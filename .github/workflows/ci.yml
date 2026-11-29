@@ -49,8 +49,14 @@ jobs:
           test ! -e results_stub/checkm2/all_isolates_checkm2_report.tsv
           test -f results_stub/shovill/ERR022075/contigs.fa
           test -f results_stub/bakta/ERR022075/ERR022075.tsv
+          test -f results_stub/results/typing/serotype.tsv
+          test -f results_stub/results/typing/cgmlst_alleles.tsv
+          test -f results_stub/results/typing/cgmlst_summary.tsv
+          test -f results_stub/lissero/ERR022075.tsv
           head -n 1 results_stub/results/isolate_summary.tsv | grep -q $'sample\tspecies\tspecies_fraction\tcontamination_flag'
           head -n 1 results_stub/results/isolate_summary.tsv | grep -q checkm2_completeness
+          head -n 1 results_stub/results/isolate_summary.tsv | grep -q serotype
+          head -n 1 results_stub/results/isolate_summary.tsv | grep -q cgmlst_completeness
           grep -q ERR022075 results_stub/results/isolate_summary.tsv
           grep -q SRR1966441 results_stub/results/isolate_summary.tsv
           python3 - <<'PY'
@@ -64,6 +70,7 @@ jobs:
               assert row["checkm2_contamination"] == "NA", row
           PY
           head -n 1 results_stub/results/amr.tsv | grep -q sample
+          head -n 1 results_stub/results/typing/serotype.tsv | grep -q sample
       - name: Stub-run with CheckM2 enabled
         run: nextflow run . -profile test -stub-run --skip_checkm2 false --outdir results_stub_checkm2
       - name: Confirm CheckM2 stub outputs
@@ -71,6 +78,8 @@ jobs:
           test -f results_stub_checkm2/results/isolate_summary.tsv
           test -f results_stub_checkm2/results/amr.tsv
           test -f results_stub_checkm2/checkm2/all_isolates_checkm2_report.tsv
+          test -f results_stub_checkm2/results/typing/serotype.tsv
+          test -f results_stub_checkm2/results/typing/cgmlst_summary.tsv
           head -n 1 results_stub_checkm2/results/isolate_summary.tsv | grep -q checkm2_completeness
           grep -q ERR022075 results_stub_checkm2/results/isolate_summary.tsv
           grep -q SRR1966441 results_stub_checkm2/results/isolate_summary.tsv

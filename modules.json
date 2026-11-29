@@ -20,6 +20,26 @@
             "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
             "installed_by": ["modules"]
           },
+          "chewbbaca/allelecall": {
+            "branch": "master",
+            "git_sha": "b1accd179d8f85ce53885843947c68d47c0f4740",
+            "installed_by": ["modules"]
+          },
+          "ectyper": {
+            "branch": "master",
+            "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
+            "installed_by": ["modules"]
+          },
+          "kleborate": {
+            "branch": "master",
+            "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
+            "installed_by": ["modules"]
+          },
+          "lissero": {
+            "branch": "master",
+            "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
+            "installed_by": ["modules"]
+          },
           "fastp": {
             "branch": "master",
             "git_sha": "697192edd1bd7a330a5edbc4eb2f0f69ecfbb6ce",
@@ -51,6 +71,16 @@
             "installed_by": ["modules"]
           },
           "quast": {
+            "branch": "master",
+            "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
+            "installed_by": ["modules"]
+          },
+          "seqsero2": {
+            "branch": "master",
+            "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
+            "installed_by": ["modules"]
+          },
+          "sistr": {
             "branch": "master",
             "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
             "installed_by": ["modules"]

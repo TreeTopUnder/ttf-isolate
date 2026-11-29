@@ -68,7 +68,7 @@
                     "type": "string",
                     "format": "path",
                     "default": null,
-                    "description": "Optional CheckM2 Diamond database tar.gz (1.1.0 / Zenodo 14897628). Required when --skip_checkm2 is false. Leave unset so nothing is staged when CheckM2 is skipped. Recommended: s3://codonyat/refdb/public/checkm2/1.1.0/checkm2-1.1.0.tar.gz",
+                    "description": "Optional CheckM2 Diamond database tar.gz. Required when --skip_checkm2 is false. Leave unset so nothing is staged when CheckM2 is skipped. Not provided by TreeTopFlow; bring your own if you enable CheckM2.",
                     "fa_icon": "fas fa-database"
                 },
                 "kraken2_db": {
@@ -78,11 +78,25 @@
                     "description": "Kraken2 Standard-16 tar.gz (k2_standard_16_GB_20261022). Run with --memory-mapping.",
                     "fa_icon": "fas fa-database"
                 },
+                "cgmlst_listeria": {
+                    "type": "string",
+                    "format": "path",
+                    "default": "s3://codonyat/refdb/public/chewbbaca/cgMLST1748/moura2016/cgMLST1748-moura2016.tar.gz",
+                    "description": "Listeria monocytogenes Pasteur/Moura cgMLST1748 chewBBACA scheme tar.gz.",
+                    "fa_icon": "fas fa-database"
+                },
+                "cgmlst_salmonella": {
+                    "type": "string",
+                    "format": "path",
+                    "default": "s3://codonyat/refdb/public/chewbbaca/enterobase_senterica/cgmlst_v2/enterobase_senterica-cgmlst_v2.tar.gz",
+                    "description": "Salmonella enterica Enterobase-style cgMLST (3002 loci) chewBBACA scheme tar.gz.",
+                    "fa_icon": "fas fa-database"
+                },
                 "species_map": {
                     "type": "string",
                     "format": "file-path",
                     "default": "${projectDir}/assets/species_map.tsv",
-                    "description": "TSV mapping species to AMRFinderPlus --organism and mlst scheme.",
+                    "description": "TSV mapping species to AMRFinderPlus --organism, mlst scheme, serotyper, and cgMLST scheme.",
                     "fa_icon": "fas fa-table"
                 }
             }
@@ -128,6 +142,42 @@
                     "minimum": 1,
                     "description": "Maximum isolates per batched CheckM2 task. The MVP collects the full cohort into one CheckM2 task (Kraken2 and Bakta stay per-sample because the nf-core CLIs take one genome).",
                     "fa_icon": "fas fa-layer-group"
+                },
+                "skip_lissero": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Skip LisSero (Listeria monocytogenes serogrouping).",
+                    "fa_icon": "fas fa-forward"
+                },
+                "skip_sistr": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Skip SISTR (Salmonella serovar prediction).",
+                    "fa_icon": "fas fa-forward"
+                },
+                "skip_seqsero2": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Skip SeqSero2 (Salmonella serotyping from assemblies).",
+                    "fa_icon": "fas fa-forward"
+                },
+                "skip_ectyper": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Skip ECTyper (E. coli serotyping).",
+                    "fa_icon": "fas fa-forward"
+                },
+                "skip_kleborate": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Skip Kleborate (Klebsiella K/O loci and virulence).",
+                    "fa_icon": "fas fa-forward"
+                },
+                "skip_cgmlst": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Skip chewBBACA AlleleCall cgMLST for Listeria and Salmonella.",
+                    "fa_icon": "fas fa-forward"
                 }
             }
         },
@@ -151,7 +201,7 @@
                 },
                 "build_dbs_only": {
                     "type": "string",
-                    "description": "Optional comma-separated subset: kraken2,checkm2,bakta_light,bakta_full,amrfinderplus.",
+                    "description": "Optional comma-separated subset: kraken2,checkm2,bakta_light,bakta_full,amrfinderplus,chewbbaca_cgMLST1748,chewbbaca_enterobase_senterica.",
                     "fa_icon": "fas fa-filter"
                 }
             }
@@ -171,7 +221,7 @@
                 "large_queue": {
                     "type": "string",
                     "default": "codonyat-queue-large",
-                    "description": "AWS Batch queue for BAKTA, CHECKM2, and KRAKEN2 (withName routing in the awsbatch profile).",
+                    "description": "AWS Batch queue for BAKTA, CHECKM2, KRAKEN2, and chewBBACA AlleleCall (withName routing in the awsbatch profile).",
                     "fa_icon": "fas fa-server"
                 },
                 "aws_region": {

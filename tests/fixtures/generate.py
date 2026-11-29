@@ -41,7 +41,7 @@ def write_stub(name: str, body: str) -> None:
     STUB_BIN.mkdir(parents=True, exist_ok=True)
     path = STUB_BIN / name
     path.write_text("#!/bin/bash\n" + body.rstrip() + "\n")
-    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    path.chmod(0o755)
 
 
 def main() -> None:
@@ -79,6 +79,20 @@ def main() -> None:
             "version.txt": b"2026-10-29.1\n",
         },
     )
+    write_tar(
+        DBS / "chewbbaca_cgMLST1748.tar.gz",
+        {
+            "lmo0001.fasta": b">lmo0001_1\nATGAAATAA\n",
+            "short.fasta": b">lmo0001_1\nATGAAA\n",
+        },
+    )
+    write_tar(
+        DBS / "chewbbaca_enterobase_senterica.tar.gz",
+        {
+            "SE0001.fasta": b">SE0001_1\nATGAAATAA\n",
+            "short.fasta": b">SE0001_1\nATGAAA\n",
+        },
+    )
 
     write_stub("fastp", 'echo "fastp 1.4.0"\nexit 0')
     write_stub("shovill", 'echo "shovill 1.1.0"\nexit 0')
@@ -108,6 +122,12 @@ exit 0
     )
     write_stub("hamronize", 'echo "hamronize 1.1.9"\nexit 0')
     write_stub("multiqc", 'echo "multiqc, version 1.35"\nexit 0')
+    write_stub("lissero", 'echo "LisSero 0.4.9"\nexit 0')
+    write_stub("sistr", 'echo "sistr_cmd 1.1.1"\nexit 0')
+    write_stub("SeqSero2_package.py", 'echo "SeqSero2_package.py 1.2.1"\nexit 0')
+    write_stub("ectyper", 'echo "ectyper 1.0.0"\nexit 0')
+    write_stub("kleborate", 'echo "Kleborate v2.1.0"\nexit 0')
+    write_stub("chewie", 'echo "chewBBACA version: 3.3.10"\nexit 0')
     print(f"Wrote fixtures under {FIXTURES} and {STUB_BIN}")
 
 

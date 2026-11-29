@@ -4,7 +4,7 @@ Bacterial isolate whole-genome sequencing (Illumina paired-end) — a lean Nextf
 
 **Research use only. Not for clinical or diagnostic use.**
 
-Version `0.1.1` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, and MultiQC. CheckM2 is optional and off by default (`--skip_checkm2 true`).
+Version `0.2.0` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, species-specific serotyping / cgMLST, and MultiQC. CheckM2 is optional and off by default (`--skip_checkm2 true`).
 
 ## Inputs
 
@@ -17,7 +17,7 @@ SRR1966441,/path/to/SRR1966441_1.fastq.gz,/path/to/SRR1966441_2.fastq.gz,
 ```
 
 - Illumina paired-end is required (`fastq_1` and `fastq_2`)
-- `species` is optional. When empty, Kraken 2 supplies the species used for AMRFinderPlus `--organism` and mlst `--scheme` via `assets/species_map.tsv`
+- `species` is optional. When empty, Kraken 2 supplies the species used for AMRFinderPlus `--organism`, mlst `--scheme`, serotyping, and cgMLST via `assets/species_map.tsv`
 - Paths may be absolute or relative to the launch directory / pipeline root
 - Public ENA URLs for the documented test isolates: `assets/samplesheet.public.csv` (do not commit reads)
 
@@ -32,17 +32,20 @@ SRR1966441,/path/to/SRR1966441_1.fastq.gz,/path/to/SRR1966441_2.fastq.gz,
 | `--bakta_db_full` | `s3://codonyat/refdb/public/bakta/6.0/bakta-full-6.0.tar.gz` | Bakta full DB tar.gz |
 | `--bakta_db_type` | `light` | `light` or `full` |
 | `--skip_checkm2` | `true` | Skip CheckM2 (default). CheckM2 is optional and not part of the default run. |
-| `--checkm2_db` | unset | CheckM2 DB tar.gz. Required when `--skip_checkm2 false`. Recommended: `s3://codonyat/refdb/public/checkm2/1.1.0/checkm2-1.1.0.tar.gz` |
+| `--checkm2_db` | unset | CheckM2 DB tar.gz. Required when `--skip_checkm2 false`. Not provided by TreeTopFlow; bring your own if you enable it. |
 | `--kraken2_db` | `s3://codonyat/refdb/public/kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz` | Kraken 2 Standard-16 tar.gz |
-| `--species_map` | `assets/species_map.tsv` | species → AMRFinder organism, mlst scheme |
+| `--cgmlst_listeria` | `s3://codonyat/refdb/public/chewbbaca/cgMLST1748/moura2016/cgMLST1748-moura2016.tar.gz` | Listeria Pasteur/Moura cgMLST1748 scheme tar.gz |
+| `--cgmlst_salmonella` | `s3://codonyat/refdb/public/chewbbaca/enterobase_senterica/cgmlst_v2/enterobase_senterica-cgmlst_v2.tar.gz` | Salmonella Enterobase-style cgMLST scheme tar.gz |
+| `--species_map` | `assets/species_map.tsv` | species → AMRFinder organism, mlst scheme, serotyper, cgMLST scheme |
+| `--skip_lissero` / `--skip_sistr` / `--skip_seqsero2` / `--skip_ectyper` / `--skip_kleborate` / `--skip_cgmlst` | `false` | Skip the named typing module |
 | `--min_read_len` | `50` | fastp `--length_required` |
 | `--min_species_fraction` | `0.90` | Kraken 2 top-species fraction gate |
 | `--max_secondary_fraction` | `0.10` | Kraken 2 secondary-species fraction gate |
 | `--db_batch_size` | `20` | Documented CheckM2 batch hint (MVP collects the full cohort into one CheckM2 task) |
-| `--large_queue` | `codonyat-queue-large` | AWS Batch queue for BAKTA, CHECKM2, KRAKEN2 |
+| `--large_queue` | `codonyat-queue-large` | AWS Batch queue for BAKTA, CHECKM2, KRAKEN2, chewBBACA |
 | `--build_dbs` | `false` | Package databases locally instead of running isolates |
 | `--build_dbs_outdir` | | Local directory for packaged tar.gz + md5 (not `s3://`) |
-| `--build_dbs_only` | | Optional subset: `kraken2,checkm2,bakta_light,bakta_full,amrfinderplus` |
+| `--build_dbs_only` | | Optional subset: `kraken2,checkm2,bakta_light,bakta_full,amrfinderplus,chewbbaca_cgMLST1748,chewbbaca_enterobase_senterica` |
 
 Database params must be **tar.gz archives**. The pipeline unpacks them. See [docs/databases.md](docs/databases.md) for source URLs, versions, licences, and refresh cadence.
 
@@ -52,6 +55,9 @@ Database params must be **tar.gz archives**. The pipeline unpacks them. See [doc
 outdir/
   results/isolate_summary.tsv
   results/amr.tsv
+  results/typing/serotype.tsv
+  results/typing/cgmlst_alleles.tsv
+  results/typing/cgmlst_summary.tsv
   fastp/*.fastp.json
   fastp/*.fastp.html
   shovill/<sample>/contigs.fa
@@ -63,6 +69,12 @@ outdir/
   mlst/<sample>.tsv
   amrfinderplus/<sample>.tsv
   hamronization/<sample>.tsv
+  lissero/<sample>.tsv
+  sistr/
+  seqsero2/<sample>/
+  ectyper/
+  kleborate/
+  chewbbaca/<scheme>/
   multiqc/multiqc_report.html
   multiqc/multiqc_data/
   pipeline_info/software_versions.yml
@@ -70,13 +82,15 @@ outdir/
 
 `results/isolate_summary.tsv` is one tidy row per isolate:
 
-`sample`, `species`, `species_fraction`, `contamination_flag`, `n_contigs`, `total_length`, `n50`, `gc`, `checkm2_completeness`, `checkm2_contamination`, `mlst_scheme`, `st`, `alleles`
+`sample`, `species`, `species_fraction`, `contamination_flag`, `n_contigs`, `total_length`, `n50`, `gc`, `checkm2_completeness`, `checkm2_contamination`, `mlst_scheme`, `st`, `alleles`, `serotype`, `cgmlst_completeness`
 
 `checkm2_completeness` and `checkm2_contamination` are `NA` when CheckM2 is skipped (the default).
 
 `results/amr.tsv` is the hAMRonization combined TSV with a leading `sample` column.
 
-Column types and units: [schemas/isolate_summary.schema.json](schemas/isolate_summary.schema.json), [schemas/amr.schema.json](schemas/amr.schema.json).
+`results/typing/serotype.tsv` is long-format (one row per sample and serotyper). `results/typing/cgmlst_alleles.tsv` is one row per sample × locus. Species with no scheme, skipped modules, and empty tool output are `NA`.
+
+Column types and units: [schemas/isolate_summary.schema.json](schemas/isolate_summary.schema.json), [schemas/amr.schema.json](schemas/amr.schema.json), [schemas/serotype.schema.json](schemas/serotype.schema.json), [schemas/cgmlst_alleles.schema.json](schemas/cgmlst_alleles.schema.json), [schemas/cgmlst_summary.schema.json](schemas/cgmlst_summary.schema.json).
 
 Contamination is flagged when the Kraken 2 top-species fraction is below `--min_species_fraction`, a secondary species exceeds `--max_secondary_fraction`, or a user-supplied species disagrees with Kraken 2.
 
@@ -91,12 +105,10 @@ s3://codonyat/refdb/public/<db>/<version>/<file>.tar.gz
 | Kraken 2 Standard-16 | `k2_standard_16_GB_20261022` | `kraken2/k2_standard_16_GB_20261022/k2_standard_16_GB_20261022.tar.gz` |
 | Bakta light / full | `6.0` | `bakta/6.0/bakta-light-6.0.tar.gz` / `bakta-full-6.0.tar.gz` |
 | AMRFinderPlus | `2026-10-29.1` | `amrfinderplus/2026-10-29.1/amrfinderplus-2026-10-29.1.tar.gz` |
+| Listeria cgMLST1748 | `moura2016` | `chewbbaca/cgMLST1748/moura2016/cgMLST1748-moura2016.tar.gz` |
+| Salmonella cgMLST | `cgmlst_v2` | `chewbbaca/enterobase_senterica/cgmlst_v2/enterobase_senterica-cgmlst_v2.tar.gz` |
 
-Optional (not part of the default DB set; used only with `--skip_checkm2 false`):
-
-| DB | Version | Object |
-|---|---|---|
-| CheckM2 | `1.1.0` | `checkm2/1.1.0/checkm2-1.1.0.tar.gz` |
+CheckM2 is optional and off by default. TreeTopFlow does **not** provide a CheckM2 database; bring your own tar.gz if you enable it with `--skip_checkm2 false --checkm2_db <path>`.
 
 Pack locally (does **not** write to S3):
 
@@ -125,7 +137,9 @@ nextflow run . \
   --outdir s3://bucket/results
 ```
 
-`BAKTA`, `CHECKM2` (when enabled), and `KRAKEN2` are routed to `--large_queue` (default `codonyat-queue-large`) via `withName` in the awsbatch profile. Everything else uses the default queue from the worker `-c` file.
+`BAKTA`, `CHECKM2` (when enabled), `KRAKEN2`, and chewBBACA AlleleCall are routed to `--large_queue` (default `codonyat-queue-large`) via `withName` in the awsbatch profile. Everything else uses the default queue from the worker `-c` file.
+
+Serotyping runs only for the matching species (LisSero, SISTR, SeqSero2, ECTyper, Kleborate). cgMLST runs for Listeria and Salmonella. Other mapped species stay MLST/AMRFinderPlus-only and pass through typing tables as `NA`.
 
 Optional CLI overrides (`--aws_queue`, `--aws_region`, `--aws_cli_path`) apply only when set.
 
@@ -159,11 +173,17 @@ Standard `nf-core/modules` (see `modules.json`):
 - `nf-core/hamronization/summarize`
 - `nf-core/multiqc`
 - `nf-core/untar`
+- `nf-core/lissero`
+- `nf-core/sistr`
+- `nf-core/seqsero2` (assemblies: `-m k -t 4`)
+- `nf-core/ectyper`
+- `nf-core/kleborate`
+- `nf-core/chewbbaca/allelecall`
 
-Local helpers: `STAGE_ASSEMBLY`, `PARSE_KRAKEN2`, `COLLATE_ISOLATE_SUMMARY`, `AMR_ADD_SAMPLE`, `DUMP_VERSIONS`, `BUILD_DBS`.
+Local helpers: `STAGE_ASSEMBLY`, `PARSE_KRAKEN2`, `COLLATE_TYPING`, `COLLATE_ISOLATE_SUMMARY`, `AMR_ADD_SAMPLE`, `DUMP_VERSIONS`, `BUILD_DBS`.
 
 Kraken 2 and Bakta stay per-sample because the nf-core CLIs take one isolate. When CheckM2 is enabled it natively accepts multiple FASTA files; those are collected so the Diamond DB is staged once per run.
 
 ## License
 
-MIT. nf-core modules retain their upstream MIT license. fastp, Shovill, QUAST, CheckM2, Kraken 2, Bakta, mlst, AMRFinderPlus, hAMRonization, and MultiQC retain their respective licenses. Database licences are listed in [docs/databases.md](docs/databases.md).
+MIT. nf-core modules retain their upstream MIT license. fastp, Shovill, QUAST, CheckM2, Kraken 2, Bakta, mlst, AMRFinderPlus, hAMRonization, LisSero, SISTR, SeqSero2, ECTyper, Kleborate, chewBBACA, and MultiQC retain their respective licenses. Database licences are listed in [docs/databases.md](docs/databases.md).

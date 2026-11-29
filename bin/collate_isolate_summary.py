@@ -22,7 +22,12 @@ SUMMARY_COLUMNS = [
     "mlst_scheme",
     "st",
     "alleles",
+    "serotype",
+    "cgmlst_completeness",
 ]
+
+NA = "NA"
+PRIMARY_TOOLS = ("lissero", "sistr", "seqsero2", "ectyper", "kleborate")
 
 
 def read_tsv(path: Path) -> list[dict[str, str]]:
@@ -181,6 +186,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--quast", nargs="*", default=[], type=Path)
     parser.add_argument("--checkm2", type=Path, default=None)
     parser.add_argument("--mlst", nargs="*", default=[], type=Path)
+    parser.add_argument("--serotype", type=Path, default=None)
+    parser.add_argument("--cgmlst-summary", type=Path, default=None)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args(argv)
 
@@ -195,7 +202,23 @@ def main(argv: list[str] | None = None) -> int:
     mlst_index = {p.stem: p for p in mlst_files}
     checkm2 = parse_checkm2(args.checkm2) if args.checkm2 and args.checkm2.is_file() else {}
 
-    samples = sorted(set(species_index) | set(quast_index) | set(mlst_index) | set(checkm2))
+    serotype_by_sample: dict[str, list[dict[str, str]]] = {}
+    if args.serotype and args.serotype.exists():
+        for srow in read_tsv(args.serotype):
+            sample_id = srow.get("sample") or ""
+            if sample_id:
+                serotype_by_sample.setdefault(sample_id, []).append(srow)
+    cgmlst_by_sample: dict[str, str] = {}
+    if args.cgmlst_summary and args.cgmlst_summary.exists():
+        for crow in read_tsv(args.cgmlst_summary):
+            sample_id = crow.get("sample") or ""
+            completeness = crow.get("cgmlst_completeness") or ""
+            if sample_id and sample_id not in cgmlst_by_sample:
+                cgmlst_by_sample[sample_id] = completeness
+
+    samples = sorted(
+        set(species_index) | set(quast_index) | set(mlst_index) | set(checkm2) | set(serotype_by_sample) | set(cgmlst_by_sample)
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=SUMMARY_COLUMNS, delimiter="\t", lineterminator="\n")
@@ -203,8 +226,10 @@ def main(argv: list[str] | None = None) -> int:
         for sample in samples:
             row = {col: "" for col in SUMMARY_COLUMNS}
             row["sample"] = sample
-            row["checkm2_completeness"] = "NA"
-            row["checkm2_contamination"] = "NA"
+            row["serotype"] = NA
+            row["cgmlst_completeness"] = NA
+            row["checkm2_completeness"] = NA
+            row["checkm2_contamination"] = NA
             species_path = species_index.get(sample)
             if species_path:
                 species_rows = read_tsv(species_path)
@@ -230,6 +255,21 @@ def main(argv: list[str] | None = None) -> int:
                     row["mlst_scheme"] = mlst["mlst_scheme"]
                 row["st"] = mlst.get("st") or ""
                 row["alleles"] = mlst.get("alleles") or ""
+            tool_rows = serotype_by_sample.get(sample, [])
+            chosen = ""
+            if tool_rows:
+                ranked = sorted(
+                    tool_rows,
+                    key=lambda item: PRIMARY_TOOLS.index(item.get("tool") or "") if (item.get("tool") or "") in PRIMARY_TOOLS else 99,
+                )
+                for item in ranked:
+                    value = (item.get("serotype") or "").strip()
+                    if value and value != NA:
+                        chosen = value
+                        break
+            row["serotype"] = chosen or NA
+            if sample in cgmlst_by_sample and cgmlst_by_sample[sample]:
+                row["cgmlst_completeness"] = cgmlst_by_sample[sample]
             writer.writerow(row)
     return 0
 

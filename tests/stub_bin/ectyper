@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "ectyper 1.0.0"
+exit 0

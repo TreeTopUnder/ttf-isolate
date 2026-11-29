@@ -2,6 +2,26 @@
 
 All notable changes to `ttf-isolate` are documented in this file.
 
+## [0.2.0] - 2026-11-29
+
+### Added
+
+- Phase 2 species-specific typing. Species comes from the samplesheet `species` column when given, otherwise from the Kraken 2 gate.
+- `assets/species_map.tsv` now maps species → AMRFinder organism, mlst scheme, serotyper, and cgMLST scheme.
+- Serotyping (matching species only): LisSero (Listeria), SISTR + SeqSero2 (Salmonella), ECTyper (E. coli), Kleborate K/O loci and virulence (Klebsiella pneumoniae). nf-core modules.
+- chewBBACA AlleleCall cgMLST for Listeria cgMLST1748 (Pasteur/Moura) and Salmonella Enterobase-style cgMLST v2. Scheme params `--cgmlst_listeria` and `--cgmlst_salmonella` point at versioned tar.gz on `s3://codonyat/refdb/public/chewbbaca/<scheme>/<version>/`.
+- Stable typing outputs: `results/typing/serotype.tsv`, `results/typing/cgmlst_alleles.tsv`, `results/typing/cgmlst_summary.tsv` plus JSON Schemas.
+- Additive `serotype` and `cgmlst_completeness` columns on `isolate_summary.tsv`.
+- Skip flags: `--skip_lissero`, `--skip_sistr`, `--skip_seqsero2`, `--skip_ectyper`, `--skip_kleborate`, `--skip_cgmlst`.
+- `bin/build_dbs.py` packs chewBBACA schemes (local only; does not upload to S3).
+- Stub binaries and tiny fixture schemes so CI stays offline.
+
+### Notes
+
+- Typing covers Listeria monocytogenes, Salmonella enterica, Escherichia coli, and Klebsiella pneumoniae. Enterobacter, Campylobacter, and S. aureus remain MLST/AMRFinderPlus-only.
+- Species with no serotyper or cgMLST scheme pass through as `NA`.
+- Typing does not depend on CheckM2. CheckM2 stays optional and off by default (`--skip_checkm2 true` from v0.1.1). The CheckM2 database is not provided by TreeTopFlow; bring your own if you enable it.
+
 ## [0.1.1] - 2026-11-29
 
 ### Changed

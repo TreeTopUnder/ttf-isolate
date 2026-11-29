@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "Kleborate v2.1.0"
+exit 0

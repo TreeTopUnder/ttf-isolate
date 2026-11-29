@@ -5,11 +5,19 @@ from __future__ import annotations
 import argparse
 import csv
 import re
-import sys
 from pathlib import Path
 
 RANK_SPECIES = "S"
-RANK_SPECIES_SUB = ("S1", "S2", "S3")
+
+MAP_FIELDS = (
+    "amrfinder_organism",
+    "mlst_scheme",
+    "serotyper",
+    "cgmlst_scheme",
+)
+# Typing tools are species-exact; AMRFinder/mlst may fall back to genus.
+GENUS_FALLBACK_FIELDS = ("amrfinder_organism", "mlst_scheme")
+EMPTY_ROW = {field: "" for field in MAP_FIELDS}
 
 
 def norm_species(name: str) -> str:
@@ -27,10 +35,7 @@ def load_species_map(path: Path) -> dict[str, dict[str, str]]:
             key = norm_species(row.get("species") or "").lower()
             if not key or key.startswith("#"):
                 continue
-            mapping[key] = {
-                "amrfinder_organism": (row.get("amrfinder_organism") or "").strip(),
-                "mlst_scheme": (row.get("mlst_scheme") or "").strip(),
-            }
+            mapping[key] = {field: (row.get(field) or "").strip() for field in MAP_FIELDS}
     return mapping
 
 
@@ -70,17 +75,20 @@ def parse_report(path: Path) -> tuple[str, float, float]:
     return top_name, top_frac, second
 
 
-def lookup(mapping: dict[str, dict[str, str]], species: str) -> tuple[str, str]:
+def lookup(mapping: dict[str, dict[str, str]], species: str) -> dict[str, str]:
     key = norm_species(species).lower()
     if key in mapping:
-        row = mapping[key]
-        return row["amrfinder_organism"], row["mlst_scheme"]
-    # Allow mapping by genus when the species row is missing.
+        return dict(mapping[key])
     genus = key.split(" ")[0] if key else ""
+    result = dict(EMPTY_ROW)
+    if not genus:
+        return result
     for mapped, row in mapping.items():
-        if mapped.split(" ")[0] == genus and genus:
-            return row["amrfinder_organism"], row["mlst_scheme"]
-    return "", ""
+        if mapped.split(" ")[0] == genus:
+            for field in GENUS_FALLBACK_FIELDS:
+                result[field] = row.get(field) or ""
+            return result
+    return result
 
 
 def contamination_flag(
@@ -116,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     user_species = norm_species(args.user_species)
     species = user_species or kraken_species
     mapping = load_species_map(args.species_map)
-    amrfinder_organism, mlst_scheme = lookup(mapping, species)
+    mapped = lookup(mapping, species)
     flag = contamination_flag(
         top_frac,
         second_frac,
@@ -139,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
                 "contamination_flag",
                 "amrfinder_organism",
                 "mlst_scheme",
+                "serotyper",
+                "cgmlst_scheme",
             ]
         )
         writer.writerow(
@@ -150,12 +160,14 @@ def main(argv: list[str] | None = None) -> int:
                 f"{top_frac:.6f}" if kraken_species else "",
                 f"{second_frac:.6f}" if kraken_species else "",
                 flag,
-                amrfinder_organism,
-                mlst_scheme,
+                mapped["amrfinder_organism"],
+                mapped["mlst_scheme"],
+                mapped["serotyper"],
+                mapped["cgmlst_scheme"],
             ]
         )
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

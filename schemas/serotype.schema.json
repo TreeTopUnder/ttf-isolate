@@ -1,0 +1,52 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/TreeTopUnder/ttf-isolate/main/schemas/serotype.schema.json",
+    "title": "ttf-isolate results/typing/serotype.tsv",
+    "description": "Long-format serotype calls. One row per sample and serotyper. NA when the species has no serotyper, the module was skipped, or the tool produced no call. Research use only.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+        "sample",
+        "species",
+        "tool",
+        "serotype",
+        "antigen_profile",
+        "qc",
+        "virulence",
+        "notes"
+    ],
+    "properties": {
+        "sample": {
+            "type": "string",
+            "description": "Isolate identifier from the samplesheet sample column."
+        },
+        "species": {
+            "type": "string",
+            "description": "Species used for tool selection (samplesheet species, otherwise Kraken 2)."
+        },
+        "tool": {
+            "type": "string",
+            "description": "Serotyper that produced the row: lissero, sistr, seqsero2, ectyper, kleborate, or NA."
+        },
+        "serotype": {
+            "type": "string",
+            "description": "Primary serotype / serovar / K-O locus string. NA when untyped."
+        },
+        "antigen_profile": {
+            "type": "string",
+            "description": "Antigen or locus profile (e.g. SISTR H antigens, SeqSero2 antigenic profile, ECTyper O:H, Kleborate K/O). NA when not reported."
+        },
+        "qc": {
+            "type": "string",
+            "description": "Tool QC / confidence field when present. NA otherwise."
+        },
+        "virulence": {
+            "type": "string",
+            "description": "Kleborate virulence_score when present. NA for other tools."
+        },
+        "notes": {
+            "type": "string",
+            "description": "Free-text extras (LisSero COMMENT, SISTR qc_messages, Kleborate ST/confidence)."
+        }
+    }
+}

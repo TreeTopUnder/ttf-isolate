@@ -28,6 +28,8 @@ nextflow_pipeline {
             assert header.contains("checkm2_contamination")
             assert header.contains("mlst_scheme")
             assert header.contains("alleles")
+            assert header.contains("serotype")
+            assert header.contains("cgmlst_completeness")
             def body = path("$outputDir/results/isolate_summary.tsv").text
             assert body.contains("ERR022075")
             assert body.contains("SRR1966441")
@@ -39,6 +41,16 @@ nextflow_pipeline {
                 assert cols[9] == "NA"
             }
             assert path("$outputDir/results/amr.tsv").readLines()[0].contains("sample")
+            assert path("$outputDir/results/typing/serotype.tsv").exists()
+            assert path("$outputDir/results/typing/cgmlst_alleles.tsv").exists()
+            assert path("$outputDir/results/typing/cgmlst_summary.tsv").exists()
+            def serotype_header = path("$outputDir/results/typing/serotype.tsv").readLines()[0]
+            assert serotype_header.contains("sample")
+            assert serotype_header.contains("tool")
+            assert serotype_header.contains("serotype")
+            def cg_header = path("$outputDir/results/typing/cgmlst_summary.tsv").readLines()[0]
+            assert cg_header.contains("sample")
+            assert cg_header.contains("cgmlst_completeness")
         }
     }
 
