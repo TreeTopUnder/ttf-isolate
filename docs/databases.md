@@ -89,7 +89,7 @@ CheckM2 is **not** part of the default database set and is **not provided by Tre
 | Version | `2026-10-29.1` (AMRFinderPlus database major `4.2`, matching software 4.2.7) |
 | Licence | Public domain (US Government work, NCBI). Covers software and database ([LICENSE](https://github.com/ncbi/amr/blob/master/LICENSE)). |
 | Refresh | NCBI updates this database frequently (often weekly). Re-pack the dated folder `database/<major>/<version>/`; do not float `latest/` (that listing also includes an HHS footer link that is not a database file). |
-| Notes | `--organism` is set from `assets/species_map.tsv` when the species is known. NCBI's version folder is raw (`AMR.LIB`, `AMRProt.fa`, `AMR_DNA-*.fa`, TSVs). `bin/build_dbs.py` downloads only relative files from that folder and runs `amrfinder_index` (fallback `amrfinder_update -d`) so the tar.gz ships BLAST (`AMRProt*.p*`, `AMR_DNA-*.n*`) and HMM (`AMR.LIB.h3*`) indexes. INDEX_AMRFINDER indexes an unpacked raw layout at runtime if those files are missing. The nf-core module accepts an unpacked directory or a `.gz` archive; this pipeline always untars first. |
+| Notes | `--organism` is set from `assets/species_map.tsv` only when the mapped name is in the pinned AMRFinderPlus 4.2.7 / 2026-10-29.1 organism list (`assets/amrfinder_organisms.txt`, NCBI `taxgroup.tsv` / `amrfinder --list_organisms`). Unsupported species (e.g. *Listeria monocytogenes*) leave the field empty; the nf-core module then omits `--organism` and still reports acquired AMR genes. NCBI's version folder is raw (`AMR.LIB`, `AMRProt.fa`, `AMR_DNA-*.fa`, TSVs). `bin/build_dbs.py` downloads only relative files from that folder and runs `amrfinder_index` (fallback `amrfinder_update -d`) so the tar.gz ships BLAST (`AMRProt*.p*`, `AMR_DNA-*.n*`) and HMM (`AMR.LIB.h3*`) indexes. INDEX_AMRFINDER indexes an unpacked raw layout at runtime if those files are missing. The nf-core module accepts an unpacked directory or a `.gz` archive; this pipeline always untars first. |
 
 ## chewBBACA cgMLST schemes
 
@@ -141,7 +141,7 @@ Listeria is packed from the Chewie-NS zip (`/species/{id}/schemas/{id}/zip?reque
 
 `assets/species_map.tsv` columns: `species`, `amrfinder_organism`, `mlst_scheme`, `serotyper`, `cgmlst_scheme`.
 
-Used after the Kraken 2 gate to set AMRFinderPlus `--organism`, optional `mlst --scheme`, and which serotyper / cgMLST scheme to run. Serotyper and cgMLST scheme require an exact species match (no genus fallback). Unknown species leave those fields empty.
+Used after the Kraken 2 gate to set AMRFinderPlus `--organism`, optional `mlst --scheme`, and which serotyper / cgMLST scheme to run. `amrfinder_organism` must be empty or an exact `--list_organisms` name for AMRFinderPlus 4.2.7 / database 2026-10-29.1; empty means skip `--organism` (acquired-gene search still runs). Serotyper and cgMLST scheme require an exact species match (no genus fallback). Unknown species leave those fields empty.
 
 Phase 2 typing tools:
 

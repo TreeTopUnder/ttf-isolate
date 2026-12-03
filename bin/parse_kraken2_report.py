@@ -19,6 +19,64 @@ MAP_FIELDS = (
 GENUS_FALLBACK_FIELDS = ("amrfinder_organism", "mlst_scheme")
 EMPTY_ROW = {field: "" for field in MAP_FIELDS}
 
+# AMRFinderPlus 4.2.7 / database 2026-10-29.1 `amrfinder --list_organisms`
+# (taxgroup.tsv). Keep in sync with assets/amrfinder_organisms.txt.
+AMRFINDER_ORGANISMS = frozenset(
+    {
+        "Acinetobacter_baumannii",
+        "Bordetella_pertussis",
+        "Burkholderia_cepacia",
+        "Burkholderia_mallei",
+        "Burkholderia_pseudomallei",
+        "Campylobacter",
+        "Citrobacter_freundii",
+        "Clostridioides_difficile",
+        "Corynebacterium_diphtheriae",
+        "Enterobacter_asburiae",
+        "Enterobacter_cloacae",
+        "Enterococcus_faecalis",
+        "Enterococcus_faecium",
+        "Escherichia",
+        "Haemophilus_influenzae",
+        "Helicobacter_pylori",
+        "Klebsiella_oxytoca",
+        "Klebsiella_pneumoniae",
+        "Neisseria_gonorrhoeae",
+        "Neisseria_meningitidis",
+        "Pseudomonas_aeruginosa",
+        "Salmonella",
+        "Serratia_marcescens",
+        "Staphylococcus_aureus",
+        "Staphylococcus_epidermidis",
+        "Staphylococcus_pseudintermedius",
+        "Streptococcus_agalactiae",
+        "Streptococcus_pneumoniae",
+        "Streptococcus_pyogenes",
+        "Vibrio_cholerae",
+        "Vibrio_parahaemolyticus",
+        "Vibrio_vulnificus",
+    }
+)
+
+
+def load_amrfinder_organisms(path: Path) -> frozenset[str]:
+    """Load `--organism` names from a comment-tolerant one-name-per-line file."""
+    organisms: set[str] = set()
+    if not path or not path.exists():
+        return frozenset()
+    for raw in path.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        organisms.add(line)
+    return frozenset(organisms)
+
+
+def supported_amrfinder_organism(name: str) -> str:
+    """Return name if AMRFinderPlus accepts it as --organism, else empty."""
+    value = (name or "").strip()
+    return value if value in AMRFINDER_ORGANISMS else ""
+
 
 def norm_species(name: str) -> str:
     value = re.sub(r"\s+", " ", (name or "").strip())
@@ -35,7 +93,9 @@ def load_species_map(path: Path) -> dict[str, dict[str, str]]:
             key = norm_species(row.get("species") or "").lower()
             if not key or key.startswith("#"):
                 continue
-            mapping[key] = {field: (row.get(field) or "").strip() for field in MAP_FIELDS}
+            mapped = {field: (row.get(field) or "").strip() for field in MAP_FIELDS}
+            mapped["amrfinder_organism"] = supported_amrfinder_organism(mapped["amrfinder_organism"])
+            mapping[key] = mapped
     return mapping
 
 
@@ -78,16 +138,17 @@ def parse_report(path: Path) -> tuple[str, float, float]:
 def lookup(mapping: dict[str, dict[str, str]], species: str) -> dict[str, str]:
     key = norm_species(species).lower()
     if key in mapping:
-        return dict(mapping[key])
-    genus = key.split(" ")[0] if key else ""
-    result = dict(EMPTY_ROW)
-    if not genus:
-        return result
-    for mapped, row in mapping.items():
-        if mapped.split(" ")[0] == genus:
-            for field in GENUS_FALLBACK_FIELDS:
-                result[field] = row.get(field) or ""
-            return result
+        result = dict(mapping[key])
+    else:
+        result = dict(EMPTY_ROW)
+        genus = key.split(" ")[0] if key else ""
+        if genus:
+            for mapped, row in mapping.items():
+                if mapped.split(" ")[0] == genus:
+                    for field in GENUS_FALLBACK_FIELDS:
+                        result[field] = row.get(field) or ""
+                    break
+    result["amrfinder_organism"] = supported_amrfinder_organism(result.get("amrfinder_organism", ""))
     return result
 
 

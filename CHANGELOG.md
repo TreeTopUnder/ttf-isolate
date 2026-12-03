@@ -2,6 +2,12 @@
 
 All notable changes to `ttf-isolate` are documented in this file.
 
+## [0.2.3] - 2026-12-03
+
+### Fixed
+
+- AWS Batch no longer fails at `TTF_ISOLATE:AMRFINDERPLUS_RUN` for *Listeria monocytogenes* with exit 1 because `--organism Listeria_monocytogenes` is not in AMRFinderPlus's allowed organism list. `--organism` is now passed only for names in the pinned AMRFinderPlus 4.2.7 / database 2026-10-29.1 `amrfinder --list_organisms` set (`assets/amrfinder_organisms.txt`, from NCBI `taxgroup.tsv`). Unsupported species (including *Listeria monocytogenes* and *Mycobacterium tuberculosis*) leave `amrfinder_organism` empty so the nf-core module omits `--organism` and still reports acquired AMR genes. Unit tests fail if a species-map organism is not in that verified set.
+
 ## [0.2.2] - 2026-11-29
 
 ### Fixed

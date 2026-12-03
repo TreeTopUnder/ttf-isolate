@@ -20,6 +20,14 @@ from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "bin"
+sys.path.insert(0, str(BIN))
+from parse_kraken2_report import (  # noqa: E402
+    AMRFINDER_ORGANISMS,
+    load_amrfinder_organisms,
+    load_species_map,
+    lookup,
+    supported_amrfinder_organism,
+)
 
 
 def write(path: Path, text: str) -> Path:
@@ -62,7 +70,7 @@ class ParseKraken2Tests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         return rows[0]
 
-    def test_top_listeria_maps_organism_and_scheme(self) -> None:
+    def test_top_listeria_maps_scheme_without_amrfinder_organism(self) -> None:
         report = (
             "  1.00\t10\t10\tU\t0\tunclassified\n"
             " 95.00\t950\t0\tS\t1639\tListeria monocytogenes\n"
@@ -73,7 +81,7 @@ class ParseKraken2Tests(unittest.TestCase):
         self.assertEqual(row["species_source"], "kraken2")
         self.assertEqual(row["species_fraction"], "0.950000")
         self.assertEqual(row["contamination_flag"], "false")
-        self.assertEqual(row["amrfinder_organism"], "Listeria_monocytogenes")
+        self.assertEqual(row["amrfinder_organism"], "")
         self.assertEqual(row["mlst_scheme"], "lmonocytogenes")
         self.assertEqual(row["serotyper"], "lissero")
         self.assertEqual(row["cgmlst_scheme"], "cgMLST1748")
@@ -94,7 +102,7 @@ class ParseKraken2Tests(unittest.TestCase):
         self.assertEqual(row["species_source"], "user")
         self.assertEqual(row["kraken_species"], "Salmonella enterica")
         self.assertEqual(row["contamination_flag"], "true")
-        self.assertEqual(row["amrfinder_organism"], "Listeria_monocytogenes")
+        self.assertEqual(row["amrfinder_organism"], "")
 
     def test_empty_report_uses_user_species(self) -> None:
         row = self._run("", user_species="Salmonella enterica")
@@ -418,6 +426,35 @@ class AddSampleTests(unittest.TestCase):
             ]
         )
         self.assertEqual(out.read_text().splitlines()[0], "sample\tinput_file_name")
+
+    def test_acquired_gene_rows_without_organism_mutations(self) -> None:
+        """hAMRonization TSV from AMRFinderPlus run without --organism (gene hits only)."""
+        tmpdir = Path(tempfile.mkdtemp(prefix="ttf-amr-noorg-"))
+        self.addCleanup(shutil.rmtree, tmpdir, True)
+        src = write(
+            tmpdir / "hamr.tsv",
+            "input_file_name\tgene_symbol\tgene_name\treference_database_id\t"
+            "genetic_variation_type\tcoverage_percentage\tsequence_identity\n"
+            "SRR2229351\tfosX\tfosX\tamrfinderplus\tgene presence detected\t100.00\t99.50\n"
+            "SRR2229351\tlin\tlin\tamrfinderplus\tgene presence detected\t100.00\t98.10\n",
+        )
+        out = tmpdir / "amr.tsv"
+        subprocess.check_call(
+            [
+                sys.executable,
+                str(BIN / "add_sample_to_amr.py"),
+                "--input",
+                str(src),
+                "--output",
+                str(out),
+            ]
+        )
+        with out.open() as handle:
+            rows = list(csv.DictReader(handle, delimiter="\t"))
+        self.assertEqual([row["sample"] for row in rows], ["SRR2229351", "SRR2229351"])
+        self.assertEqual(rows[0]["gene_symbol"], "fosX")
+        self.assertEqual(rows[0]["genetic_variation_type"], "gene presence detected")
+        self.assertNotIn("mutation", (rows[0].get("genetic_variation_type") or "").lower())
 
 
 class DumpVersionsTests(unittest.TestCase):
@@ -1022,7 +1059,7 @@ class SchemaTests(unittest.TestCase):
         self.assertRegex(config, r"cgmlst_salmonella\s*=\s*null")
         self.assertIn("skip_lissero", config)
         self.assertIn("skip_cgmlst", config)
-        self.assertIn("version         = '0.2.2'", config)
+        self.assertIn("version         = '0.2.3'", config)
         self.assertRegex(config, r"kraken2_db_tar\s*=")
         self.assertNotRegex(config, r"^\s*kraken2_db\s*=", re.M)
         self.assertIn("large_queue", config)
@@ -1125,10 +1162,11 @@ class SpeciesMapTests(unittest.TestCase):
         with (ROOT / "assets" / "species_map.tsv").open() as handle:
             for row in csv.DictReader(handle, delimiter="\t"):
                 rows[row["species"]] = row
-        self.assertEqual(rows["Listeria monocytogenes"]["amrfinder_organism"], "Listeria_monocytogenes")
+        self.assertEqual(rows["Listeria monocytogenes"]["amrfinder_organism"], "")
         self.assertEqual(rows["Listeria monocytogenes"]["mlst_scheme"], "lmonocytogenes")
         self.assertEqual(rows["Listeria monocytogenes"]["serotyper"], "lissero")
         self.assertEqual(rows["Listeria monocytogenes"]["cgmlst_scheme"], "cgMLST1748")
+        self.assertEqual(rows["Mycobacterium tuberculosis"]["amrfinder_organism"], "")
         self.assertEqual(rows["Salmonella enterica"]["amrfinder_organism"], "Salmonella")
         self.assertEqual(rows["Salmonella enterica"]["mlst_scheme"], "senterica")
         self.assertEqual(rows["Salmonella enterica"]["serotyper"], "sistr,seqsero2")
@@ -1141,6 +1179,65 @@ class SpeciesMapTests(unittest.TestCase):
         self.assertEqual(rows["Campylobacter jejuni"]["serotyper"], "")
         self.assertEqual(rows["Staphylococcus aureus"]["serotyper"], "")
         self.assertIn("Enterobacter cloacae complex", rows)
+
+
+class AmrfinderOrganismGuardTests(unittest.TestCase):
+    """--organism is only passed for names AMRFinderPlus 4.2.7 actually accepts."""
+
+    def test_verified_list_matches_parser_constant(self) -> None:
+        from_file = load_amrfinder_organisms(ROOT / "assets" / "amrfinder_organisms.txt")
+        self.assertEqual(from_file, AMRFINDER_ORGANISMS)
+        self.assertGreaterEqual(len(from_file), 20)
+        self.assertIn("Salmonella", from_file)
+        self.assertIn("Escherichia", from_file)
+        self.assertIn("Klebsiella_pneumoniae", from_file)
+        self.assertNotIn("Listeria_monocytogenes", from_file)
+        self.assertNotIn("Mycobacterium_tuberculosis", from_file)
+
+    def test_configured_amrfinder_organisms_are_supported(self) -> None:
+        unknown: list[str] = []
+        with (ROOT / "assets" / "species_map.tsv").open() as handle:
+            for row in csv.DictReader(handle, delimiter="\t"):
+                organism = (row.get("amrfinder_organism") or "").strip()
+                if organism and organism not in AMRFINDER_ORGANISMS:
+                    unknown.append(f"{row['species']} -> {organism}")
+        self.assertEqual(
+            unknown,
+            [],
+            "species_map.tsv amrfinder_organism values not in AMRFinderPlus "
+            "--list_organisms (4.2.7 / 2026-10-29.1):\n" + "\n".join(unknown),
+        )
+
+    def test_listeria_maps_to_no_organism_flag(self) -> None:
+        mapping = load_species_map(ROOT / "assets" / "species_map.tsv")
+        row = lookup(mapping, "Listeria monocytogenes")
+        self.assertEqual(row["amrfinder_organism"], "")
+        self.assertEqual(supported_amrfinder_organism("Listeria_monocytogenes"), "")
+        self.assertEqual(supported_amrfinder_organism(""), "")
+        self.assertEqual(supported_amrfinder_organism("Salmonella"), "Salmonella")
+
+    def test_unsupported_custom_map_value_is_stripped(self) -> None:
+        mapping = {
+            "listeria monocytogenes": {
+                "amrfinder_organism": "Listeria_monocytogenes",
+                "mlst_scheme": "lmonocytogenes",
+                "serotyper": "lissero",
+                "cgmlst_scheme": "cgMLST1748",
+            }
+        }
+        row = lookup(mapping, "Listeria monocytogenes")
+        self.assertEqual(row["amrfinder_organism"], "")
+        self.assertEqual(row["mlst_scheme"], "lmonocytogenes")
+
+    def test_amrfinderplus_run_omits_organism_when_empty(self) -> None:
+        module = (ROOT / "modules" / "nf-core" / "amrfinderplus" / "run" / "main.nf").read_text()
+        self.assertRegex(
+            module,
+            r'def organism_param = organism \? "--organism \$\{organism\} --mutation_all \$\{prefix\}-mutations\.tsv" : ""',
+        )
+        workflow = (ROOT / "workflows" / "isolate.nf").read_text()
+        self.assertIn("meta.amrfinder_organism", workflow)
+        self.assertIn("AMRFINDERPLUS_RUN", workflow)
 
 
 class ModuleContainerGuardTests(unittest.TestCase):
