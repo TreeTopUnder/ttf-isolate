@@ -14,8 +14,8 @@ Enterococcus faecium	Enterococcus_faecium	efaecium
 Escherichia coli	Escherichia	ecoli	ectyper	
 Klebsiella oxytoca	Klebsiella_oxytoca	koxytoca		
 Klebsiella pneumoniae	Klebsiella_pneumoniae	kpneumoniae	kleborate	
-Listeria monocytogenes	Listeria_monocytogenes	lmonocytogenes	lissero	cgMLST1748
-Mycobacterium tuberculosis	Mycobacterium_tuberculosis	mtuberculosis		
+Listeria monocytogenes		lmonocytogenes	lissero	cgMLST1748
+Mycobacterium tuberculosis		mtuberculosis		
 Neisseria gonorrhoeae	Neisseria_gonorrhoeae	ngonorrhoeae		
 Neisseria meningitidis	Neisseria_meningitidis	nmeningitidis		
 Pseudomonas aeruginosa	Pseudomonas_aeruginosa	paeruginosa		

@@ -39,7 +39,7 @@ def applySpeciesRow(meta, tsv) {
         def row = [:]
         headers.eachWithIndex { h, i -> row[h] = i < values.size() ? values[i] : '' }
         updated.species = row.species ?: updated.species_user ?: ''
-        updated.amrfinder_organism = row.amrfinder_organism ?: ''
+        updated.amrfinder_organism = (row.amrfinder_organism ?: '').toString().trim()
         updated.mlst_scheme = row.mlst_scheme ?: ''
         updated.serotyper = row.serotyper ?: ''
         updated.cgmlst_scheme = row.cgmlst_scheme ?: ''
@@ -208,7 +208,8 @@ workflow TTF_ISOLATE {
 
     AMRFINDERPLUS_RUN(
         ch_typed_assembly.map { meta, fasta ->
-            [meta, fasta, meta.amrfinder_organism ?: '', false]
+            // nf-core AMRFINDERPLUS_RUN omits --organism when this value is empty.
+            [meta, fasta, (meta.amrfinder_organism ?: '').toString().trim(), false]
         },
         ch_amrfinder_db
     )

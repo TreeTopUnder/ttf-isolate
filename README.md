@@ -4,7 +4,7 @@ Bacterial isolate whole-genome sequencing (Illumina paired-end) — a lean Nextf
 
 **Research use only. Not for clinical or diagnostic use.**
 
-Version `0.2.2` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, species-specific serotyping / cgMLST, and MultiQC. CheckM2 is optional and off by default (`--skip_checkm2 true`). chewBBACA cgMLST schemes are bring-your-own (Pasteur BIGSdb / EnteroBase terms; params default to unset). The Kraken 2 archive param is `--kraken2_db_tar` (not `--kraken2_db`).
+Version `0.2.3` takes a samplesheet of Illumina PE isolates through fastp, Shovill, QUAST, Kraken 2 (species / contamination gate), Bakta, mlst, AMRFinderPlus, hAMRonization, species-specific serotyping / cgMLST, and MultiQC. CheckM2 is optional and off by default (`--skip_checkm2 true`). chewBBACA cgMLST schemes are bring-your-own (Pasteur BIGSdb / EnteroBase terms; params default to unset). The Kraken 2 archive param is `--kraken2_db_tar` (not `--kraken2_db`). AMRFinderPlus `--organism` is passed only for taxa the pinned 4.2.7 database lists (`amrfinder --list_organisms`); unsupported species such as *Listeria monocytogenes* still get acquired-gene AMR calls.
 
 ## Inputs
 
@@ -17,7 +17,7 @@ SRR1966441,/path/to/SRR1966441_1.fastq.gz,/path/to/SRR1966441_2.fastq.gz,
 ```
 
 - Illumina paired-end is required (`fastq_1` and `fastq_2`)
-- `species` is optional. When empty, Kraken 2 supplies the species used for AMRFinderPlus `--organism`, mlst `--scheme`, serotyping, and cgMLST via `assets/species_map.tsv`
+- `species` is optional. When empty, Kraken 2 supplies the species used for AMRFinderPlus `--organism` (only when that name is in `assets/amrfinder_organisms.txt`), mlst `--scheme`, serotyping, and cgMLST via `assets/species_map.tsv`. Unsupported AMRFinderPlus organisms omit `--organism`.
 - Paths may be absolute or relative to the launch directory / pipeline root
 - Public ENA URLs for the documented test isolates: `assets/samplesheet.public.csv` (do not commit reads)
 

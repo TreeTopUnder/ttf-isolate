@@ -96,7 +96,7 @@
                     "type": "string",
                     "format": "file-path",
                     "default": "${projectDir}/assets/species_map.tsv",
-                    "description": "TSV mapping species to AMRFinderPlus --organism, mlst scheme, serotyper, and cgMLST scheme.",
+                    "description": "TSV mapping species to AMRFinderPlus --organism (empty if the species is not in amrfinder --list_organisms), mlst scheme, serotyper, and cgMLST scheme.",
                     "fa_icon": "fas fa-table"
                 }
             }
